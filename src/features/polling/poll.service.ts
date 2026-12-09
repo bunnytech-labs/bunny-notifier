@@ -59,8 +59,9 @@ async function runPoll(): Promise<void> {
     );
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
-    await updateBadge(results.map(({ state }) => state));
-    await syncRinging();
+    // The new items are already stored as seen, so nothing before their alerts may stop them.
+    await updateBadge(results.map(({ state }) => state)).catch((error) => console.error('Badge failed', error));
+    await syncRinging().catch((error) => console.error('Ringing failed', error));
     await Promise.all(results.map(({ source, state, newItems }) => alertNewItems(source, state, newItems)));
   } catch (error) {
     console.error('Poll failed', error);
@@ -83,7 +84,7 @@ async function pollSource(
         : fetched;
     return {
       source,
-      newItems: findNewItems(result.items, previous?.baseline),
+      newItems: findNewItems(result.items, previous?.baseline, { byTime: source.kind === 'gmail' }),
       state: { ...result, lastChecked: Date.now(), baseline: nextBaseline(result.items, previous?.baseline) },
     };
   } catch (error) {

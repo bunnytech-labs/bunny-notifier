@@ -31,6 +31,13 @@ describe('findNewItems', () => {
     expect(findNewItems([morning, earlier], baseline)).toEqual([]);
   });
 
+  it('reports an incident that joins the list after a newer one, and an email in the same second as the last', () => {
+    const baseline = nextBaseline([noon]);
+    expect(findNewItems([morning, noon], baseline, { byTime: false })).toEqual([morning]);
+    const sameSecond = item('c', noon.timestamp);
+    expect(findNewItems([sameSecond, noon], baseline)).toEqual([sameSecond]);
+  });
+
   it('reports new items after the list was empty', () => {
     expect(findNewItems([morning], nextBaseline([]))).toEqual([morning]);
   });

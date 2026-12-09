@@ -22,4 +22,9 @@ describe('badgeFor', () => {
   it('shows ! when every source fails', () => {
     expect(badgeFor([state(0, { error: 'Not signed in' })]).text).toBe('!');
   });
+
+  it('stays red for the last incidents of a failing PagerDuty check, and says a check failed', () => {
+    const badge = badgeFor([state(2), state(0, { items: [urgentItem], error: 'PagerDuty: Rate Limit Exceeded' })]);
+    expect(badge).toMatchObject({ text: '2', color: '#dc2626', title: 'Bunny Notifier: 2 unread, 1 check failed' });
+  });
 });
