@@ -5,8 +5,12 @@ import { createGmailSource, createPagerDutySource } from '../sources/sources.fac
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import { pollAll } from './poll.service';
 
-const playSoundOffscreen = vi.hoisted(() => vi.fn());
-vi.mock('../alerts/offscreen-audio', () => ({ playSoundOffscreen }));
+const { playSoundOffscreen, startRingingOffscreen, stopRingingOffscreen } = vi.hoisted(() => ({
+  playSoundOffscreen: vi.fn(),
+  startRingingOffscreen: vi.fn(),
+  stopRingingOffscreen: vi.fn(),
+}));
+vi.mock('../alerts/offscreen-audio', () => ({ playSoundOffscreen, startRingingOffscreen, stopRingingOffscreen }));
 
 const gmail = createGmailSource(0);
 const pagerDuty = { ...createPagerDutySource(), apiToken: 'token' };
@@ -29,6 +33,8 @@ describe('pollAll', () => {
   beforeEach(async () => {
     fakeBrowser.reset();
     playSoundOffscreen.mockClear();
+    startRingingOffscreen.mockClear();
+    stopRingingOffscreen.mockClear();
     await settingsItem.setValue({ pollMinutes: 1, sources: [gmail, pagerDuty] });
   });
 
@@ -56,8 +62,10 @@ describe('pollAll', () => {
     expect(Object.keys(notifications).sort()).toEqual([`${gmail.id}:m2`, `${pagerDuty.id}:PINC1`].sort());
     expect(notifications[`${gmail.id}:m2`]).toMatchObject({ title: 'Jane Doe', message: 'Invoice', requireInteraction: false });
     expect(notifications[`${pagerDuty.id}:PINC1`]).toMatchObject({ title: 'Database CPU at 95%', requireInteraction: true, priority: 2 });
+    expect(playSoundOffscreen).toHaveBeenCalledTimes(1);
     expect(playSoundOffscreen).toHaveBeenCalledWith(expect.objectContaining({ sound: 'chime' }));
-    expect(playSoundOffscreen).toHaveBeenCalledWith(expect.objectContaining({ sound: 'alarm' }));
+    // The triggered incident rings on repeat instead of a one-off alarm.
+    expect(startRingingOffscreen).toHaveBeenCalledWith(expect.objectContaining({ sound: 'alarm' }));
     expect(await fakeBrowser.action.getBadgeText({})).toBe('3');
   });
 
@@ -90,5 +98,16 @@ describe('pollAll', () => {
     expect(Object.keys(await sourceStatesItem.getValue())).toEqual([gmail.id]);
     expect(fakeBrowser.notifications.getAllCreateOptions()).toEqual({});
     expect(playSoundOffscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('rings while an incident is triggered and stops once it is acknowledged', async () => {
+    serve({ mail: [], incidents: [incident()] });
+    await pollAll();
+    expect(startRingingOffscreen).toHaveBeenCalledTimes(1);
+
+    serve({ mail: [], incidents: [incident({ status: 'acknowledged' })] });
+    await pollAll();
+    expect(stopRingingOffscreen).toHaveBeenCalled();
+    expect(startRingingOffscreen).toHaveBeenCalledTimes(1);
   });
 });

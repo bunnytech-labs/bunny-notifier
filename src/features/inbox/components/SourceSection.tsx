@@ -5,7 +5,7 @@ import { Button, IconButton } from '@/components/ui';
 import { requestMarkAllRead } from '@/features/messaging';
 import { SourceIcon } from '@/components/SourceIcon';
 import { sourceDisplayName, type Source, type SourceState } from '@/features/sources';
-import { toggleExpanded } from '../inbox.storage';
+import { toggleSection } from '../inbox.storage';
 import { openPage, openSettings } from '../open-page';
 import { ItemRow } from './ItemRow';
 
@@ -30,19 +30,19 @@ export function SourceSection({
 
   return (
     <section className="border-b border-line last:border-b-0">
-      <header className="sticky top-0 z-10 flex items-center gap-1 bg-canvas/90 py-1 pr-2 pl-1.5 backdrop-blur">
+      <header className="sticky top-0 z-10 flex items-center gap-1.5 bg-canvas/90 py-2 pr-3 pl-2 backdrop-blur">
         <button
           type="button"
           aria-expanded={expanded}
-          onClick={() => void toggleExpanded(source.id)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-hover"
+          onClick={() => void toggleSection(source)}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-hover"
         >
           <ChevronRight
             className={clsx('size-3.5 shrink-0 text-fg-subtle transition-transform duration-150', expanded && 'rotate-90')}
           />
           <SourceIcon kind={source.kind} />
-          <span className="truncate text-[13px] font-medium text-fg">{name}</span>
-          <span className="truncate text-xs text-fg-subtle">{subtitle}</span>
+          <span className="truncate text-sm font-medium text-fg">{name}</span>
+          <span className="truncate text-[13px] text-fg-subtle">{subtitle}</span>
           {state && !state.error && <CountPill count={state.count} urgent={state.items.some((item) => item.urgent)} />}
         </button>
         {source.kind === 'gmail' && !!state?.count && !state.error && (
@@ -67,7 +67,7 @@ export function SourceSection({
         <button
           type="button"
           onClick={() => void openPage(state?.homeUrl)}
-          className="mb-2 ml-10 cursor-pointer text-xs text-fg-subtle transition-colors hover:text-fg"
+          className="mb-2 ml-10 cursor-pointer text-[13px] text-fg-subtle transition-colors hover:text-fg"
         >
           +{hiddenCount} more in {KIND_LABEL[source.kind]}
         </button>
@@ -87,12 +87,12 @@ function SectionBody({
 }) {
   if (!state) {
     return (
-      <p className="flex items-center gap-2 px-10 pb-3 text-xs text-fg-subtle">
+      <p className="flex items-center gap-2 px-10 pb-3 text-[13px] text-fg-subtle">
         <LoaderCircle className="size-3.5 animate-spin" /> Checking…
       </p>
     );
   }
-  if (state.items.length === 0) return <p className="px-10 pb-3 text-xs text-fg-subtle">{EMPTY_TEXT[source.kind]}</p>;
+  if (state.items.length === 0) return <p className="px-10 pb-3 text-[13px] text-fg-subtle">{EMPTY_TEXT[source.kind]}</p>;
 
   return (
     <ul className="pb-1.5">
@@ -106,7 +106,7 @@ function SectionBody({
 function ErrorNotice({ source, state }: { source: Source; state: SourceState }) {
   const fixInGmail = source.kind === 'gmail' && state.homeUrl;
   return (
-    <div className="mx-3 mb-2.5 flex items-center gap-2 rounded-md border border-warning/20 bg-warning/8 px-2.5 py-2 text-xs text-warning">
+    <div className="mx-3 mb-2.5 flex items-center gap-2 rounded-md border border-warning/20 bg-warning/8 px-2.5 py-2 text-[13px] text-warning">
       <AlertCircle className="size-3.5 shrink-0" />
       <span className="flex-1 text-fg-muted">{state.error}</span>
       <button
@@ -125,7 +125,7 @@ function CountPill({ count, urgent }: { count: number; urgent: boolean }) {
   return (
     <span
       className={clsx(
-        'ml-auto shrink-0 rounded-full px-1.5 text-[11px] leading-[18px] font-medium tabular-nums',
+        'ml-auto shrink-0 rounded-full px-1.5 text-xs leading-[18px] font-medium tabular-nums',
         urgent ? 'bg-danger/15 text-[#ff8a8a]' : 'bg-white/8 text-fg-muted',
       )}
     >
@@ -159,7 +159,7 @@ function MarkAllReadButton({ sourceId, count, onError }: { sourceId: string; cou
     );
   }
   return (
-    <Button variant="primary" className="h-6 px-2 text-xs" disabled={step === 'busy'} onClick={() => void markAll()}>
+    <Button variant="primary" className="h-6 px-2 text-[13px]" disabled={step === 'busy'} onClick={() => void markAll()}>
       {step === 'busy' ? <LoaderCircle className="animate-spin" /> : <CheckCheck />}
       Mark {count} as read
     </Button>

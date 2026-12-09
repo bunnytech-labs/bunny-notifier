@@ -3,15 +3,13 @@ import type { SoundSettings } from '../sources/sources.types';
 
 const OFFSCREEN_PATH = '/offscreen.html';
 
-export interface PlaySoundMessage {
-  target: 'offscreen';
-  type: 'play-sound';
-  sound: SoundSettings;
-}
+export type OffscreenMessage =
+  | { target: 'offscreen'; type: 'play-sound'; sound: SoundSettings }
+  | { target: 'offscreen'; type: 'start-ringing'; sound: SoundSettings }
+  | { target: 'offscreen'; type: 'stop-ringing' };
 
-export function isPlaySoundMessage(message: unknown): message is PlaySoundMessage {
-  const candidate = message as Partial<PlaySoundMessage> | undefined;
-  return candidate?.target === 'offscreen' && candidate.type === 'play-sound';
+export function isOffscreenMessage(message: unknown): message is OffscreenMessage {
+  return (message as Partial<OffscreenMessage> | undefined)?.target === 'offscreen';
 }
 
 let creatingDocument: Promise<void> | undefined;
@@ -20,17 +18,34 @@ let creatingDocument: Promise<void> | undefined;
 export async function playSoundOffscreen(sound: SoundSettings): Promise<void> {
   if (sound.sound === 'none') return;
   await ensureOffscreenDocument();
-  const message: PlaySoundMessage = { target: 'offscreen', type: 'play-sound', sound };
+  await send({ target: 'offscreen', type: 'play-sound', sound });
+}
+
+/** Repeats the sound until stopRingingOffscreen; repeating again just switches the sound. */
+export async function startRingingOffscreen(sound: SoundSettings): Promise<void> {
+  if (sound.sound === 'none') return stopRingingOffscreen();
+  await ensureOffscreenDocument();
+  await send({ target: 'offscreen', type: 'start-ringing', sound });
+}
+
+export async function stopRingingOffscreen(): Promise<void> {
+  if (await hasOffscreenDocument()) await send({ target: 'offscreen', type: 'stop-ringing' });
+}
+
+async function send(message: OffscreenMessage): Promise<void> {
   await browser.runtime.sendMessage(message).catch(() => undefined);
 }
 
-async function ensureOffscreenDocument(): Promise<void> {
+async function hasOffscreenDocument(): Promise<boolean> {
   const contexts = await browser.runtime.getContexts({
     contextTypes: [browser.runtime.ContextType.OFFSCREEN_DOCUMENT],
     documentUrls: [browser.runtime.getURL(OFFSCREEN_PATH)],
   });
-  if (contexts.length > 0) return;
+  return contexts.length > 0;
+}
 
+async function ensureOffscreenDocument(): Promise<void> {
+  if (await hasOffscreenDocument()) return;
   creatingDocument ??= browser.offscreen
     .createDocument({
       url: OFFSCREEN_PATH,

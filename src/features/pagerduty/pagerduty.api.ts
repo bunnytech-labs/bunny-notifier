@@ -63,7 +63,7 @@ export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResu
   const user = source.onlyMine ? await fetchCurrentUser(source) : undefined;
   const response = await pagerDutyGet<IncidentsResponse>(source, incidentsUrl(source, user?.id));
   return {
-    items: response.incidents.map(incidentToFeedItem),
+    items: response.incidents.map(incidentToFeedItem).sort((a, b) => Number(b.urgent) - Number(a.urgent)),
     count: response.total ?? response.incidents.length,
     homeUrl: incidentsHomeUrl(response.incidents),
     accountLabel: user?.email,

@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { forgetExpiredHandled, handledItemsItem, withoutHandled } from '../actions/handled.storage';
 import { alertNewItems } from '../alerts/alerts.service';
 import { updateBadge } from '../badge/badge.service';
+import { syncRinging } from '../ringing/ringing.service';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import type { FeedItem, Source, SourceState } from '../sources/sources.types';
 import { fetchSource } from './fetch-source';
@@ -55,6 +56,7 @@ async function runPoll(): Promise<void> {
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
     await updateBadge(results.map(({ state }) => state));
+    await syncRinging();
     await Promise.all(results.map(({ source, state, newItems }) => alertNewItems(source, state, newItems)));
   } catch (error) {
     console.error('Poll failed', error);

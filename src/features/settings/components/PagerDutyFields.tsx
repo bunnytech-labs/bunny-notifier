@@ -29,7 +29,7 @@ export function PagerDutyFields({
           type="password"
           autoComplete="off"
           aria-label="API token"
-          className="w-60 font-mono text-xs"
+          className="w-60 font-mono text-[13px]"
           value={source.apiToken}
           placeholder="u+xxxxxxxxxxxxxxxx"
           onChange={(event) => update({ apiToken: event.target.value.trim() })}

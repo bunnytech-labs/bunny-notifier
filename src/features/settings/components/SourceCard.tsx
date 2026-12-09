@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button, IconButton, SettingRow, Switch, TextInput } from '@/components/ui';
 import { SourceIcon } from '@/components/SourceIcon';
 import { fetchSource } from '@/features/polling/fetch-source';
-import { defaultSourceName, type Source, type SourceState } from '@/features/sources';
+import { defaultSourceName, ringsUntilHandled, type Source, type SourceState } from '@/features/sources';
 import { AlertsEditor } from './AlertsEditor';
 import { GmailFields } from './GmailFields';
 import { PagerDutyFields } from './PagerDutyFields';
@@ -65,11 +65,19 @@ export function SourceCard({
         </SettingRow>
       </div>
 
-      <h3 className="border-t border-line bg-white/[0.015] px-4 pt-3 pb-1.5 text-xs font-medium text-fg-subtle">
+      <h3 className="border-t border-line bg-white/[0.015] px-4 pt-3 pb-1.5 text-[13px] font-medium text-fg-subtle">
         Alerts for new items
       </h3>
       <div className="divide-y divide-line bg-white/[0.015]">
-        <AlertsEditor alerts={source.alerts} onChange={(alerts) => onChange({ ...source, alerts })} />
+        <AlertsEditor
+          alerts={source.alerts}
+          onChange={(alerts) => onChange({ ...source, alerts })}
+          ring={
+            source.kind === 'pagerduty'
+              ? { value: ringsUntilHandled(source), onChange: (ringUntilHandled) => onChange({ ...source, ringUntilHandled }) }
+              : undefined
+          }
+        />
       </div>
     </article>
   );

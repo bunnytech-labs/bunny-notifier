@@ -47,6 +47,12 @@ export interface PagerDutySource extends SourceBase {
   onlyMine: boolean;
   onlyHighUrgency: boolean;
   includeAcknowledged: boolean;
+  /** Repeat the sound while an incident is triggered; on when unset. */
+  ringUntilHandled?: boolean;
+}
+
+export function ringsUntilHandled(source: PagerDutySource): boolean {
+  return source.ringUntilHandled ?? true;
 }
 
 export type Source = GmailSource | PagerDutySource;

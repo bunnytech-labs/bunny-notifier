@@ -1,27 +1,35 @@
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { expandedSourcesItem, toggleExpanded } from './inbox.storage';
+import { createGmailSource, createPagerDutySource } from '@/features/sources';
+import { inListOrder, isSectionOpen, openSectionsItem, toggleSection } from './inbox.storage';
 
-describe('toggleExpanded', () => {
+const gmail = createGmailSource(0);
+const otherGmail = createGmailSource(1);
+const pagerDuty = createPagerDutySource();
+
+describe('sections in the popup', () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it('starts with every account collapsed and remembers the ones opened', async () => {
-    expect(await expandedSourcesItem.getValue()).toEqual([]);
+  it('starts email collapsed and PagerDuty open, then remembers each toggle', async () => {
+    expect(isSectionOpen(gmail, {})).toBe(false);
+    expect(isSectionOpen(pagerDuty, {})).toBe(true);
 
-    await toggleExpanded('gmail-1');
-    await toggleExpanded('pagerduty-1');
-    expect(await expandedSourcesItem.getValue()).toEqual(['gmail-1', 'pagerduty-1']);
+    await toggleSection(gmail);
+    await toggleSection(pagerDuty);
+    const saved = await openSectionsItem.getValue();
+    expect([isSectionOpen(gmail, saved), isSectionOpen(pagerDuty, saved)]).toEqual([true, false]);
 
-    await toggleExpanded('gmail-1');
-    expect(await expandedSourcesItem.getValue()).toEqual(['pagerduty-1']);
+    await toggleSection(gmail);
+    expect(isSectionOpen(gmail, await openSectionsItem.getValue())).toBe(false);
   });
-});
 
-describe('toggleExpanded under quick clicks', () => {
-  beforeEach(() => fakeBrowser.reset());
+  it('keeps every section opened in a burst of clicks', async () => {
+    await Promise.all([gmail, otherGmail].map((source) => toggleSection(source)));
+    const saved = await openSectionsItem.getValue();
+    expect([isSectionOpen(gmail, saved), isSectionOpen(otherGmail, saved)]).toEqual([true, true]);
+  });
 
-  it('keeps every account opened in a burst', async () => {
-    await Promise.all(['a', 'b', 'c'].map((id) => toggleExpanded(id)));
-    expect(await expandedSourcesItem.getValue()).toEqual(['a', 'b', 'c']);
+  it('lists PagerDuty before email, otherwise in settings order', () => {
+    expect(inListOrder([gmail, pagerDuty, otherGmail])).toEqual([pagerDuty, gmail, otherGmail]);
   });
 });

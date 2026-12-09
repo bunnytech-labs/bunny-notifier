@@ -1,7 +1,9 @@
 import { browser, type Browser } from 'wxt/browser';
 import { storage } from '#imports';
 import { sourceDisplayName } from '../sources/sources.factory';
-import type { FeedItem, Source, SourceState } from '../sources/sources.types';
+import { silenceIncidents } from '../ringing/ringing.service';
+import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { ringsUntilHandled, type FeedItem, type Source, type SourceState } from '../sources/sources.types';
 import { openTabNextToCurrent } from '../../utils/open-tab';
 import { isSafeUrl } from '../../utils/safe-url';
 import { playSoundOffscreen } from './offscreen-audio';
@@ -17,13 +19,19 @@ export async function alertNewItems(source: Source, state: SourceState, newItems
   if (newItems.length === 0) return;
   await Promise.all([
     source.alerts.desktop ? showNotifications(source, state, newItems) : undefined,
-    playSoundOffscreen(source.alerts),
+    // A triggered incident already rings on repeat; one more chime on top would clash.
+    ringsForItems(source, newItems) ? undefined : playSoundOffscreen(source.alerts),
   ]);
 }
 
 export function registerNotificationHandlers(): void {
   browser.notifications.onClicked.addListener((notificationId) => void openNotification(notificationId));
+  browser.notifications.onButtonClicked.addListener((notificationId) => void silenceFromNotification(notificationId));
   browser.notifications.onClosed.addListener((notificationId) => void forgetNotification(notificationId));
+}
+
+function ringsForItems(source: Source, items: FeedItem[]): boolean {
+  return source.kind === 'pagerduty' && ringsUntilHandled(source) && items.some((item) => item.urgent);
 }
 
 
@@ -55,6 +63,7 @@ function itemNotification(source: Source, item: FeedItem, context: string): Pend
     url: item.url,
     options: {
       ...baseOptions(source, item.urgent),
+      ...(ringsForItems(source, [item]) ? { buttons: [{ title: 'Silence' }] } : {}),
       title: isMail ? item.author : item.title,
       message: isMail ? item.title : `${item.author} · ${item.snippet}`,
       contextMessage: context,
@@ -69,6 +78,7 @@ function summaryNotification(source: Source, state: SourceState, items: FeedItem
     url: state.homeUrl,
     options: {
       ...baseOptions(source, items.some((item) => item.urgent)),
+      ...(ringsForItems(source, items) ? { buttons: [{ title: 'Silence' }] } : {}),
       title: `${items.length} new ${noun}`,
       message: items.slice(0, MAX_SINGLE_NOTIFICATIONS).map((item) => item.title).join('\n'),
       contextMessage: context,
@@ -94,6 +104,7 @@ async function rememberNotification(id: string, url: string | undefined): Promis
 
 async function openNotification(id: string): Promise<void> {
   const url = (await notificationUrlsItem.getValue())[id];
+  await silenceFromNotification(id);
   await openTabNextToCurrent(url);
   await browser.notifications.clear(id);
   await forgetNotification(id);
@@ -102,4 +113,18 @@ async function openNotification(id: string): Promise<void> {
 async function forgetNotification(id: string): Promise<void> {
   const { [id]: _removed, ...rest } = await notificationUrlsItem.getValue();
   await notificationUrlsItem.setValue(rest);
+}
+
+/** Notification ids are `<source id>:<item id>` or `<source id>:summary:<time>`; only incidents ring. */
+async function silenceFromNotification(notificationId: string): Promise<void> {
+  const split = notificationId.indexOf(':');
+  const sourceId = notificationId.slice(0, split);
+  const itemId = notificationId.slice(split + 1);
+  const { sources } = await settingsItem.getValue();
+  if (sources.find((source) => source.id === sourceId)?.kind !== 'pagerduty') return;
+
+  const itemIds = itemId.startsWith('summary:')
+    ? ((await sourceStatesItem.getValue())[sourceId]?.items.filter((item) => item.urgent).map((item) => item.id) ?? [])
+    : [itemId];
+  await silenceIncidents({ sourceId, itemIds });
 }

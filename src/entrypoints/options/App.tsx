@@ -48,7 +48,7 @@ export default function App() {
         <img src="/icons/icon.svg" alt="" className="size-10" />
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-fg">Bunny Notifier</h1>
-          <p className="text-[13px] text-fg-muted">Unread Gmail and open PagerDuty incidents in your toolbar.</p>
+          <p className="text-sm text-fg-muted">Unread Gmail and open PagerDuty incidents in your toolbar.</p>
         </div>
       </header>
 
@@ -86,9 +86,9 @@ export default function App() {
           </>
         }
       >
-        {detectStatus && <p className="text-[13px] text-fg-muted">{detectStatus}</p>}
+        {detectStatus && <p className="text-sm text-fg-muted">{detectStatus}</p>}
         {draft.sources.length === 0 && (
-          <p className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center text-[13px] text-fg-subtle">
+          <p className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center text-sm text-fg-subtle">
             No accounts yet. Sign in to Gmail in this browser, then choose Find Gmail accounts.
           </p>
         )}
@@ -112,7 +112,7 @@ function Section({ title, actions, children }: { title: string; actions?: React.
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        <h2 className="mr-auto text-[13px] font-medium text-fg-muted">{title}</h2>
+        <h2 className="mr-auto text-sm font-medium text-fg-muted">{title}</h2>
         {actions}
       </div>
       {children}
@@ -124,7 +124,7 @@ function SaveBar({ onSave, onDiscard }: { onSave: () => void; onDiscard: () => v
   return (
     <div className="fixed inset-x-0 bottom-6 flex justify-center">
       <div className="flex items-center gap-3 rounded-lg border border-line-strong bg-raised py-1.5 pr-1.5 pl-4 shadow-2xl shadow-black/60">
-        <span className="text-[13px] text-fg-muted">Unsaved changes</span>
+        <span className="text-sm text-fg-muted">Unsaved changes</span>
         <Button variant="ghost" onClick={onDiscard}>
           Discard
         </Button>

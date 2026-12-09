@@ -6,7 +6,21 @@ import type { AlertSettings, SoundId } from '@/features/sources';
 
 const MAX_CUSTOM_SOUND_BYTES = 1_000_000;
 
-export function AlertsEditor({ alerts, onChange }: { alerts: AlertSettings; onChange: (alerts: AlertSettings) => void }) {
+interface RingSetting {
+  value: boolean;
+  onChange: (value: boolean) => void;
+}
+
+export function AlertsEditor({
+  alerts,
+  onChange,
+  ring,
+}: {
+  alerts: AlertSettings;
+  onChange: (alerts: AlertSettings) => void;
+  /** PagerDuty only: repeat the sound while an incident is triggered. */
+  ring?: RingSetting;
+}) {
   const [soundError, setSoundError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
   const update = (patch: Partial<AlertSettings>) => onChange({ ...alerts, ...patch });
@@ -41,6 +55,11 @@ export function AlertsEditor({ alerts, onChange }: { alerts: AlertSettings; onCh
           onChange={(keepOnScreen) => update({ keepOnScreen })}
         />
       </SettingRow>
+      {ring && (
+        <SettingRow label="Ring until acknowledged" hint="Repeats the sound while an incident is triggered, until it's acknowledged, opened or silenced.">
+          <Switch label="Ring until acknowledged" checked={ring.value} disabled={alerts.sound === 'none'} onChange={ring.onChange} />
+        </SettingRow>
+      )}
       <SettingRow label="Sound" hint={soundError ? <span className="text-danger">{soundError}</span> : undefined}>
         {alerts.sound === 'custom' && (
           <>
@@ -69,7 +88,7 @@ export function AlertsEditor({ alerts, onChange }: { alerts: AlertSettings; onCh
       </SettingRow>
       {alerts.sound !== 'none' && (
         <SettingRow label="Volume">
-          <span className="w-8 text-right text-xs text-fg-subtle tabular-nums">{Math.round(alerts.volume * 100)}%</span>
+          <span className="w-8 text-right text-[13px] text-fg-subtle tabular-nums">{Math.round(alerts.volume * 100)}%</span>
           <input
             type="range"
             min={0}

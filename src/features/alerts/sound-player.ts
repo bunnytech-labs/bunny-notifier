@@ -37,22 +37,34 @@ export const SOUND_OPTIONS: { value: SoundId; label: string }[] = [
 ];
 
 /** Plays a sound in a page with DOM audio: the options page or the offscreen document. */
-export async function playSound({ sound, customSound, volume }: SoundSettings): Promise<void> {
-  if (sound === 'none') return;
-  if (sound === 'custom') {
-    if (customSound) await playFile(customSound, volume);
-    return;
-  }
-  await playNotes(BUILT_IN_SOUNDS[sound], volume);
+export async function playSound(settings: SoundSettings): Promise<void> {
+  await startSound(settings);
 }
 
-async function playFile(src: string, volume: number): Promise<void> {
+/** Plays a sound and resolves once it has finished, so repeats never overlap. */
+export async function playSoundToEnd(settings: SoundSettings): Promise<void> {
+  const ended = await startSound(settings);
+  await ended;
+}
+
+/** Starts a sound; the returned promise settles when it ends. */
+async function startSound({ sound, customSound, volume }: SoundSettings): Promise<Promise<void>> {
+  if (sound === 'none' || (sound === 'custom' && !customSound)) return Promise.resolve();
+  return sound === 'custom' ? playFile(customSound!, volume) : playNotes(BUILT_IN_SOUNDS[sound], volume);
+}
+
+async function playFile(src: string, volume: number): Promise<Promise<void>> {
   const audio = new Audio(src);
   audio.volume = clampVolume(volume);
+  const ended = new Promise<void>((resolve) => {
+    audio.addEventListener('ended', () => resolve(), { once: true });
+    audio.addEventListener('error', () => resolve(), { once: true });
+  });
   await audio.play();
+  return ended;
 }
 
-async function playNotes(notes: Note[], volume: number): Promise<void> {
+async function playNotes(notes: Note[], volume: number): Promise<Promise<void>> {
   const context = new AudioContext();
   await context.resume();
   const master = context.createGain();
@@ -62,7 +74,12 @@ async function playNotes(notes: Note[], volume: number): Promise<void> {
   for (const note of notes) playNote(context, master, note);
 
   const endsAt = Math.max(...notes.map((note) => note.start + note.duration));
-  setTimeout(() => void context.close(), (endsAt + 0.3) * 1000);
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      void context.close();
+      resolve();
+    }, (endsAt + 0.3) * 1000),
+  );
 }
 
 function playNote(context: AudioContext, output: AudioNode, note: Note): void {

@@ -157,6 +157,9 @@ check('offscreen page plays sounds sent by the background', offscreenErrors.leng
 await soundPage.close();
 
 // 3. New mail and a triggered incident raise notifications, a sound and a red badge.
+const ringWatcher = await context.newPage();
+await ringWatcher.goto(`chrome-extension://${extensionId}/offscreen.html`);
+const isRinging = async () => (await ringWatcher.title()).includes('ringing');
 mail[0] = [entry('m2', 'Invoice #4411 is ready', 'Billing Team', '2026-12-09T11:00:00Z'), ...mail[0]];
 mail[1] = [entry('m3', 'Deploy finished', 'CI Bot', '2026-12-09T11:05:00Z')];
 incidents = [incident('P2', 'triggered', 'Checkout error rate above 5%', '2026-12-09T11:10:00Z'), ...incidents];
@@ -176,17 +179,23 @@ const badge3 = await sw(() => chrome.action.getBadgeText({}));
 const color3 = await sw(() => chrome.action.getBadgeBackgroundColor({}));
 check('badge counts all sources', badge3 === '5', `badge "${badge3}"`);
 check('badge turns red for triggered incident', color3.join(',') === '220,38,38,255', color3.join(','));
+await waitFor('ringing', isRinging).catch(() => {});
+check('a triggered incident rings until handled', await isRinging());
 
 // 4. Popup lists items per source; clicking one opens the thread.
 const popup = await context.newPage();
-await popup.setViewportSize({ width: 440, height: 600 });
+await popup.setViewportSize({ width: 460, height: 600 });
 await popup.goto(`chrome-extension://${extensionId}/popup.html`);
 const toggles = popup.locator('button[aria-expanded]');
 await toggles.first().waitFor();
-check('accounts start collapsed', (await toggles.count()) === 3
-  && (await popup.locator('button[aria-expanded="true"]').count()) === 0
+check('PagerDuty is listed first and open, email starts collapsed', (await toggles.count()) === 3
+  && (await toggles.first().innerText()).includes('PagerDuty')
+  && (await toggles.first().getAttribute('aria-expanded')) === 'true'
+  && (await popup.locator('button[aria-expanded="false"]').count()) === 2
   && !(await popup.getByText('Invoice #4411 is ready', { exact: true }).count()));
-for (let index = 0; index < 3; index++) await toggles.nth(index).click();
+check('triggered incidents come before acknowledged ones',
+  (await popup.locator('main').innerText()).indexOf('Checkout error rate') < (await popup.locator('main').innerText()).indexOf('Disk 80%'));
+for (let index = 1; index < 3; index++) await toggles.nth(index).click();
 await popup.locator('button[aria-expanded="true"]').nth(2).waitFor();
 await popup.getByText('Checkout error rate above 5%').waitFor();
 const text = await popup.locator('main').innerText();
@@ -199,7 +208,15 @@ await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
 await popup.waitForTimeout(300); // let hover colour transitions settle
 await screenshot(popup.locator('#app > div'), 'popup.png');
 
+check('the popup says it is ringing', await popup.getByText('Ringing for 1 triggered incident').isVisible());
+await popup.getByRole('button', { name: 'Silence' }).click();
+await popup.getByText('Ringing for 1 triggered incident').waitFor({ state: 'detached' });
+await waitFor('ringing to stop', async () => !(await isRinging())).catch(() => {});
+check('Silence stops the ring', !(await isRinging()));
+await ringWatcher.close();
+
 // Archive an email: Gmail gets archive + mark-read, the row and the badge drop at once.
+await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
 await popup.getByRole('button', { name: 'Archive' }).first().click();
 await popup.getByText('Invoice #4411 is ready', { exact: true }).waitFor({ state: 'detached' });
 const archived = gmailActions.flatMap((request) => request.operations.map((op) => ({ ...op, account: request.account, at: request.at })));
@@ -257,7 +274,7 @@ await context.route('https://mail.google.com/mail/u/*/feed/atom**', (route) => {
   return index === 1 ? route.fulfill({ status: 401, headers: { 'WWW-Authenticate': 'BASIC realm="mail.google.com"' }, body: 'Unauthorized' }) : route.fulfill({ contentType: 'application/atom+xml', body: feed(index) });
 });
 const errorPopup = await context.newPage();
-await errorPopup.setViewportSize({ width: 440, height: 600 });
+await errorPopup.setViewportSize({ width: 460, height: 600 });
 await errorPopup.goto(`chrome-extension://${extensionId}/popup.html`);
 await errorPopup.getByText('Not signed in to this Gmail account').waitFor();
 await errorPopup.getByText('Lunch on Friday?', { exact: true }).waitFor({ timeout: 5000 });

@@ -27,6 +27,7 @@ export function createPagerDutySource(): PagerDutySource {
     onlyMine: false,
     onlyHighUrgency: false,
     includeAcknowledged: true,
+    ringUntilHandled: true,
     alerts: { ...PAGERDUTY_ALERTS },
   };
 }

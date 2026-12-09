@@ -1,4 +1,5 @@
-@import "@fontsource-variable/inter";
+/* Inter 4 with the optical-size axis: text cuts at small sizes, display cuts for headings. */
+@import "@fontsource-variable/inter/opsz.css";
 @import "tailwindcss";
 
 @source "../**/*.tsx";
@@ -10,13 +11,14 @@
   --color-canvas: #0b0c0e;
   --color-panel: #111214;
   --color-raised: #18191c;
-  --color-hover: rgb(255 255 255 / 0.045);
-  --color-line: rgb(255 255 255 / 0.07);
-  --color-line-strong: rgb(255 255 255 / 0.12);
+  --color-hover: rgb(255 255 255 / 0.06);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.16);
 
-  --color-fg: #eeeff1;
-  --color-fg-muted: #9a9ca5;
-  --color-fg-subtle: #62656e;
+  /* High contrast: primary, secondary and tertiary text all stay readable on the near-black canvas. */
+  --color-fg: #f7f8f8;
+  --color-fg-muted: #c2c4cb;
+  --color-fg-subtle: #8f929c;
 
   --color-accent: #5e6ad2;
   --color-accent-hover: #6e7ae0;
@@ -29,15 +31,26 @@
   color-scheme: dark;
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Thin, rounded, dark scrollbars that match the surfaces. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+*:hover {
+  scrollbar-color: rgb(255 255 255 / 0.32) transparent;
 }
 
 body {
   margin: 0;
   background: var(--color-canvas);
   color: var(--color-fg);
-  font-size: 13px;
-  letter-spacing: -0.005em;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 ::selection {

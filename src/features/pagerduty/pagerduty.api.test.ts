@@ -88,3 +88,17 @@ describe('fetchPagerDuty', () => {
     await expect(fetchPagerDuty(source())).rejects.toThrow('PagerDuty: Rate limited');
   });
 });
+
+describe('incident order', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lists triggered incidents before acknowledged ones', async () => {
+    const incidents = [
+      incident({ id: 'A1', status: 'acknowledged' }),
+      incident({ id: 'T1', status: 'triggered' }),
+      incident({ id: 'A2', status: 'acknowledged' }),
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ incidents, total: 3 })));
+    expect((await fetchPagerDuty(source())).items.map((item) => item.id)).toEqual(['T1', 'A1', 'A2']);
+  });
+});

@@ -18,7 +18,7 @@ export function Button({
     <button
       type="button"
       className={clsx(
-        'inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-3.5',
+        'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-4',
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -27,14 +27,20 @@ export function Button({
   );
 }
 
-export function IconButton({ label, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+export function IconButton({
+  label,
+  outlined = false,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; outlined?: boolean }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       className={clsx(
-        'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-30 [&_svg]:size-4',
+        'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-white/10 hover:text-fg disabled:cursor-default disabled:opacity-30 [&_svg]:size-4',
+        outlined && 'border border-line-strong bg-raised',
         className,
       )}
       {...props}
@@ -62,14 +68,14 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={clsx(
-        'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
+        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
         checked ? 'bg-accent' : 'bg-line-strong',
       )}
     >
       <span
         className={clsx(
-          'absolute left-0.5 size-3 rounded-full bg-white shadow transition-transform',
-          checked && 'translate-x-3',
+          'absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform',
+          checked && 'translate-x-4',
         )}
       />
     </button>
@@ -79,10 +85,10 @@ export function Switch({
 /** A Linear-style settings row: label and hint on the left, the control on the right. */
 export function SettingRow({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-12 items-center gap-6 px-4 py-2.5">
+    <div className="flex min-h-14 items-center gap-6 px-5 py-3">
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-fg">{label}</div>
-        {hint && <div className="mt-0.5 text-xs text-fg-subtle">{hint}</div>}
+        <div className="text-sm font-medium text-fg">{label}</div>
+        {hint && <div className="mt-0.5 text-[13px] text-fg-subtle">{hint}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
@@ -90,7 +96,7 @@ export function SettingRow({ label, hint, children }: { label: string; hint?: Re
 }
 
 const CONTROL_CLASS =
-  'h-7 rounded-md border border-line-strong bg-panel px-2 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-subtle hover:border-white/20 focus:border-accent';
+  'h-8 rounded-md border border-line-strong bg-panel px-2.5 text-sm text-fg outline-none transition-colors placeholder:text-fg-subtle hover:border-white/25 focus:border-accent';
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={clsx(CONTROL_CLASS, className)} {...props} />;

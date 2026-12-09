@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { registerNotificationHandlers } from '@/features/alerts';
 import { detectGmailAccounts } from '@/features/gmail';
 import { POLL_ALARM, pollAll, schedulePolling } from '@/features/polling';
+import { silenceIncidents } from '@/features/ringing';
 import { createGmailSource, settingsItem } from '@/features/sources';
 import { markAllRead, runQuickAction } from '@/features/actions';
 import { isBackgroundRequest, type BackgroundRequest, type BackgroundResponse } from '@/features/messaging';
@@ -36,6 +37,9 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       return runQuickAction(request.sourceId, request.itemId);
     case 'mark-all-read':
       return markAllRead(request.sourceId);
+    case 'silence':
+      await silenceIncidents(request.sourceId && request.itemIds ? { sourceId: request.sourceId, itemIds: request.itemIds } : undefined);
+      return { ok: true };
   }
 }
 
