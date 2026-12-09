@@ -3,4 +3,5 @@ node_modules
 .wxt
 *.log
 .DS_Store
-.env.submit
+.env*
+!.env.example

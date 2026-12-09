@@ -54,7 +54,7 @@ Refresh them with `pnpm assets`.
 ## Privacy practices
 
 **Single purpose:**
-Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, alerts the user to new ones (ringing until a triggered incident is handled), lets the user archive or mark email read, and resolve incidents.
+Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, alerts the user to new ones (ringing until a triggered incident is handled), lets the user archive or mark email read, and resolve incidents. PagerDuty's reminder emails about incidents that are all resolved are marked read so they don't alert.
 
 **Permission justifications:**
 
@@ -64,10 +64,10 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 | `alarms` | Checks Gmail and PagerDuty for new items on the interval the user chooses. |
 | `notifications` | Shows a desktop notification for each new email or incident, when the user turns it on. |
 | `offscreen` | Plays the alert sound; Manifest V3 service workers cannot play audio. |
-| `cookies` | Reads Gmail's action cookie (`GMAIL_AT`) when the user clicks Archive or Mark as read, which Gmail requires for those actions. |
+| `cookies` | Reads Gmail's action cookie (`GMAIL_AT`), which Gmail requires to archive or mark mail read: when the user clicks Archive or Mark as read, and when a PagerDuty reminder email is marked read because all its incidents are resolved. |
 | `webRequest`, `webRequestAuthProvider` | Cancels the password prompt Gmail's feed would trigger for a signed-out account; applies only to the extension's own requests. |
-| Host `https://mail.google.com/*` | Reads the unread-mail feed of the Gmail accounts the user chooses to watch, and archives or marks mail read when the user clicks to. |
-| Host `https://api.pagerduty.com/*`, `https://api.eu.pagerduty.com/*` | Reads the user's open incidents with the API token they enter, and resolves one when the user clicks Done. |
+| Host `https://mail.google.com/*` | Reads the unread-mail feed of the Gmail accounts the user chooses to watch, archives or marks mail read when the user clicks to, and reads PagerDuty's reminder emails to mark them read once their incidents are resolved. |
+| Host `https://api.pagerduty.com/*`, `https://api.eu.pagerduty.com/*` | Reads the user's open incidents with the API token they enter, looks up the incidents named in PagerDuty's reminder emails, and resolves one when the user clicks Done. |
 
 **Remote code:** No, I am not using remote code.
 
