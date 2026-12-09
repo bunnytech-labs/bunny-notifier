@@ -169,7 +169,7 @@ describe('resolveIncident', () => {
   it('explains a read-only token and a missing email', async () => {
     servePagerDuty(undefined, new Response('', { status: 403 }));
     await expect(resolveIncident(source({ apiToken: 'read-only-key', fromEmail: 'me@example.com' }), 'PINC1')).rejects.toThrow(
-      "This PagerDuty token can't resolve incidents: use a token with write access",
+      "PagerDuty refused: this token can't resolve this incident (read-only, or no access to it)",
     );
 
     servePagerDuty(undefined, Response.json({}));

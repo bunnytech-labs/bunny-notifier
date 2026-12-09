@@ -8,7 +8,7 @@ const API_ORIGINS: Record<PagerDutyRegion, string> = {
   eu: 'https://api.eu.pagerduty.com',
 };
 const DEFAULT_HOME_URL = 'https://app.pagerduty.com/incidents';
-export const READ_ONLY_TOKEN = "This PagerDuty token can't resolve incidents: use a token with write access";
+export const READ_ONLY_TOKEN = "PagerDuty refused: this token can't resolve this incident (read-only, or no access to it)";
 const NEEDS_FROM_EMAIL = 'Add your PagerDuty email in settings to resolve incidents with an account API key';
 
 export interface PagerDutyIncident {

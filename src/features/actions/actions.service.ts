@@ -15,7 +15,7 @@ export async function runQuickAction(sourceId: string, itemId: string): Promise<
   const { sources } = await settingsItem.getValue();
   const source = sources.find((candidate) => candidate.id === sourceId);
   const item = (await sourceStatesItem.getValue())[sourceId]?.items.find((candidate) => candidate.id === itemId);
-  if (!source || !item) return { ok: false, error: 'This item is no longer in the list' };
+  if (!source?.enabled || !item) return { ok: false, error: 'This item is no longer in the list' };
 
   return reportFailure(async () => {
     if (source.kind === 'pagerduty') {

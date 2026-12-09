@@ -161,11 +161,11 @@ describe('Done on an incident', () => {
 
   it('keeps the incident and passes on why PagerDuty refused', async () => {
     const source = await setUpIncident();
-    resolveIncident.mockRejectedValueOnce(new Error("This PagerDuty token can't resolve incidents: use a token with write access"));
+    resolveIncident.mockRejectedValueOnce(new Error("PagerDuty refused: this token can't resolve this incident (read-only, or no access to it)"));
 
     expect(await runQuickAction(source.id, 'P1')).toEqual({
       ok: false,
-      error: "This PagerDuty token can't resolve incidents: use a token with write access",
+      error: "PagerDuty refused: this token can't resolve this incident (read-only, or no access to it)",
     });
     expect((await sourceStatesItem.getValue())[source.id]?.items).toHaveLength(2);
   });
