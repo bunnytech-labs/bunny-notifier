@@ -19,7 +19,10 @@ Open this to install it, set it up, or work on it.</p>
 - 📋 **One-click list**: grouped by account, collapsible, opens next to your current tab
 - 👥 **Every Gmail account** you're signed in to, found automatically
 - 🗂️ **Archive or mark as read** right from the list, or a whole account at once
-- 🚨 **PagerDuty**: yours or everyone's, any urgency, US or EU
+- 🚨 **PagerDuty first**: yours or everyone's, any urgency, US or EU, always at the top
+- 📢 **Rings until handled**: a triggered incident keeps ringing until it's acknowledged, opened or silenced
+- ✅ **Done**: resolve an incident in PagerDuty straight from the list
+- 🤫 **No stale reminders**: PagerDuty's emails about incidents already resolved stay quiet
 - 🔔 **Alerts per account**: a desktop notification and a sound, even your own
 - 🔒 **Private**: no servers, no tracking, see [PRIVACY.md](PRIVACY.md)
 
@@ -40,7 +43,7 @@ Open this to install it, set it up, or work on it.</p>
 ## ⚙️ Set up
 
 - 📧 **Gmail** accounts are found on install; add more with **Find Gmail accounts** in settings.
-- 🚨 **PagerDuty**: choose **Add PagerDuty** and paste a user token or REST API key.
+- 🚨 **PagerDuty**: choose **Add PagerDuty** and paste a user token or REST API key. **Done** needs write access; with an account key, also enter your PagerDuty email.
 - 🍎 **macOS**: allow Chrome in System Settings → Notifications.
 
 ## 💡 Good to know

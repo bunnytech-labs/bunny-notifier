@@ -25,6 +25,9 @@ Open this when publishing the extension to the store for the first time, or when
 👥 Every Gmail account you're signed in to, found automatically
 🗂️ Archive or mark as read from the list, or a whole account at once
 🚨 PagerDuty incidents: yours or everyone's, any urgency, US or EU
+📢 Triggered incidents ring until they're acknowledged, opened or silenced
+✅ Mark an incident Done (resolved) right from the list
+🤫 PagerDuty's reminders about resolved incidents stay quiet
 🔔 A desktop notification and a sound per account, even your own sound
 🔒 Private: talks only to Gmail and PagerDuty, no tracking
 
@@ -51,7 +54,7 @@ Refresh them with `pnpm assets`.
 ## Privacy practices
 
 **Single purpose:**
-Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, alerts the user to new ones, and lets the user archive or mark them read.
+Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, alerts the user to new ones (ringing until a triggered incident is handled), lets the user archive or mark email read, and resolve incidents.
 
 **Permission justifications:**
 
@@ -64,13 +67,13 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 | `cookies` | Reads Gmail's action cookie (`GMAIL_AT`) when the user clicks Archive or Mark as read, which Gmail requires for those actions. |
 | `webRequest`, `webRequestAuthProvider` | Cancels the password prompt Gmail's feed would trigger for a signed-out account; applies only to the extension's own requests. |
 | Host `https://mail.google.com/*` | Reads the unread-mail feed of the Gmail accounts the user chooses to watch, and archives or marks mail read when the user clicks to. |
-| Host `https://api.pagerduty.com/*`, `https://api.eu.pagerduty.com/*` | Reads the user's open incidents with the API token they enter. |
+| Host `https://api.pagerduty.com/*`, `https://api.eu.pagerduty.com/*` | Reads the user's open incidents with the API token they enter, and resolves one when the user clicks Done. |
 
 **Remote code:** No, I am not using remote code.
 
 **Data usage**, collected or used:
 
-- Personally identifiable information: yes (sender names and email addresses shown in the list; the PagerDuty user's email with *Only incidents assigned to me*).
+- Personally identifiable information: yes (sender names and email addresses shown in the list; the PagerDuty user's email with *Only incidents assigned to me* or *Done*).
 - Authentication information: yes (the PagerDuty API token the user enters).
 - Personal communications: yes (subjects and snippets of unread email).
 - All other categories: no.
