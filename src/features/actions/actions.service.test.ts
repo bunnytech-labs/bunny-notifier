@@ -94,6 +94,21 @@ describe('markAllRead', () => {
     ]);
     vi.unstubAllGlobals();
   });
+
+  it('leaves mail newer than anything the list showed unread, so it still alerts', async () => {
+    const source = await setUp('archive');
+    await sourceStatesItem.setValue({ [source.id]: { items: [{ ...item('seen'), timestamp: '2026-12-09T09:00:00Z' }], count: 1 } });
+    const entries = [
+      gmailEntryXml({ id: 'late', subject: 'late', issued: '2026-12-09T09:05:00Z', messageId: 'latehex' }),
+      gmailEntryXml({ id: 'seen', subject: 'seen', issued: '2026-12-09T09:00:00Z', messageId: 'seenhex' }),
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(gmailFeedXml('me@example.com', entries))));
+
+    expect(await markAllRead(source.id)).toEqual({ ok: true });
+
+    expect(runGmailAction.mock.calls).toEqual([[0, 'markRead', ['seenhex']]]);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('withoutHandled', () => {

@@ -47,10 +47,20 @@ export async function playSoundToEnd(settings: SoundSettings): Promise<void> {
   await ended;
 }
 
-/** Starts a sound; the returned promise settles when it ends. */
+/** A custom sound is an audio file the user picked, kept as a data URL; nothing else is played. */
+export function isCustomSound(src: string | undefined): src is string {
+  return !!src && /^data:audio\/[\w.+-]+;base64,/i.test(src);
+}
+
+/**
+ * Starts a sound; the returned promise settles when it ends. A custom file that is missing or won't play
+ * falls back to the alarm, so an alert is never silent while it says it rings.
+ */
 async function startSound({ sound, customSound, volume }: SoundSettings): Promise<Promise<void>> {
-  if (sound === 'none' || (sound === 'custom' && !customSound)) return Promise.resolve();
-  return sound === 'custom' ? playFile(customSound!, volume) : playNotes(BUILT_IN_SOUNDS[sound], volume);
+  if (sound === 'none') return Promise.resolve();
+  if (sound !== 'custom') return playNotes(BUILT_IN_SOUNDS[sound], volume);
+  const file = isCustomSound(customSound) ? await playFile(customSound, volume).catch(() => undefined) : undefined;
+  return file ?? playNotes(BUILT_IN_SOUNDS.alarm, volume);
 }
 
 async function playFile(src: string, volume: number): Promise<Promise<void>> {

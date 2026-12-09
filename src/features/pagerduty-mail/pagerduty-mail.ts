@@ -36,11 +36,20 @@ export function incidentNumbersIn(item: FeedItem, fullText: string): number[] | 
 
 /**
  * Incident numbers are per PagerDuty account, so a number alone may be another account's incident.
- * The email must also carry the incident's title, as PagerDuty's reminders do.
+ * The email must also carry the incident's title, as PagerDuty's reminders do, and when its links name
+ * the account they live in, that must be the incident's account.
  */
-export function namesIncident(fullText: string, title: string): boolean {
-  const wanted = normalized(title).slice(0, TITLE_MATCH_LENGTH);
-  return wanted.length > 0 && normalized(fullText).includes(wanted);
+export function namesIncident(fullText: string, incident: { title: string; accountHost?: string }): boolean {
+  const wanted = normalized(incident.title).slice(0, TITLE_MATCH_LENGTH);
+  if (!wanted || !normalized(fullText).includes(wanted)) return false;
+  const linked = linkedAccountHosts(fullText);
+  return linked.length === 0 || (linked.length === 1 && linked[0] === incident.accountHost);
+}
+
+/** The PagerDuty accounts the email's incident links point to, e.g. ["acme.pagerduty.com"]. */
+export function linkedAccountHosts(fullText: string): string[] {
+  const links = fullText.matchAll(/https:\/\/([a-z0-9-]+(?:\.eu)?\.pagerduty\.com)\/incidents\//gi);
+  return [...new Set([...links].map((match) => match[1]!.toLowerCase()))];
 }
 
 /** no-reply@eu.pagerduty.com comes from the EU service region. */

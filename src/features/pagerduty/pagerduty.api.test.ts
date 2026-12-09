@@ -156,7 +156,11 @@ describe('fetchIncident', () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ incident: incident({ status: 'resolved' }) }));
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await fetchIncident(source({ region: 'eu' }), 2160)).toEqual({ status: 'resolved', title: 'Database CPU at 95%' });
+    expect(await fetchIncident(source({ region: 'eu' }), 2160)).toEqual({
+      status: 'resolved',
+      title: 'Database CPU at 95%',
+      accountHost: 'acme.pagerduty.com',
+    });
     expect(fetchMock.mock.calls[0]![0]).toBe('https://api.eu.pagerduty.com/incidents/2160');
     expect(fetchMock.mock.calls[0]![1]?.redirect).toBe('error');
   });

@@ -30,16 +30,23 @@ export async function runQuickAction(sourceId: string, itemId: string): Promise<
   });
 }
 
-/** Marks every unread email of the account as read, 20 at a time as the feed lists them. */
+/**
+ * Marks the account's unread email as read, 20 at a time as the feed lists them, up to the newest email
+ * the list showed: mail that arrives after the user looked is left unread, so it still alerts.
+ */
 export async function markAllRead(sourceId: string): Promise<BackgroundResponse> {
   const source = await findGmailSource(sourceId);
   if (!source) return { ok: false, error: 'Only Gmail accounts can be marked as read' };
+  const shown = (await sourceStatesItem.getValue())[sourceId]?.items ?? [];
+  const newestShown = Math.max(...shown.map((item) => Date.parse(item.timestamp)).filter(Number.isFinite));
 
   return reportFailure(async () => {
     for (let round = 0; round < MAX_MARK_ALL_ROUNDS; round++) {
       const handled = (await handledItemsItem.getValue())[sourceId] ?? {};
       const feed = await fetchGmailFeed(source.accountIndex, source.label);
-      const pending = feed.items.filter((item) => item.threadId && !(item.id in handled));
+      const pending = feed.items.filter(
+        (item) => item.threadId && !(item.id in handled) && Date.parse(item.timestamp) <= newestShown,
+      );
       if (pending.length === 0) break;
       await runGmailAction(source.accountIndex, 'markRead', pending.map((item) => item.threadId!));
       await hideItems(sourceId, pending.map((item) => item.id));

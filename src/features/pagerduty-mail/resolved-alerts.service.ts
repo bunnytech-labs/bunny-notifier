@@ -18,7 +18,7 @@ interface Answer {
 
 /** Answers by token and incident number; resolved stays resolved, so those are kept. */
 const answers = new Map<string, Answer>();
-/** An email never changes, so its text is read once, by Gmail source and email id. */
+/** An email's text is read once, by Gmail source, entry and what the entry shows, so a thread that grows is read again. */
 const textOfEmail = new Map<string, string | undefined>();
 
 /** The PagerDuty requests left for this check; shared by every Gmail source in one check. */
@@ -78,13 +78,13 @@ async function allIncidentsResolved(
   const numbers = text === undefined ? undefined : incidentNumbersIn(email, text);
   if (!text || !numbers) return false;
   const incidents = await Promise.all(numbers.map((number) => incidentOf(number, account, budget)));
-  return incidents.every((incident) => incident?.status === 'resolved' && namesIncident(text, incident.title));
+  return incidents.every((incident) => incident?.status === 'resolved' && namesIncident(text, incident));
 }
 
 /** The whole email, from a thread of that one message only; undefined when it can't be read. */
 async function fullTextOf(email: FeedItem, gmail: GmailSource): Promise<string | undefined> {
   if (!email.threadId) return undefined;
-  const key = `${gmail.id}:${email.id}`;
+  const key = `${gmail.id}:${email.id}:${email.threadId}:${email.timestamp}:${email.title}`;
   if (textOfEmail.has(key)) return textOfEmail.get(key);
 
   try {

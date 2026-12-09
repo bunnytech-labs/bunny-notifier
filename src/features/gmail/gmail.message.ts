@@ -4,6 +4,7 @@ import { requestTimeout } from '@/utils/request';
 const MAX_PRINT_VIEW_CHARS = 512 * 1024;
 const MESSAGE_TABLE = /<table\b[^<>]*\bclass=["']?message\b[^<>]*>/gi;
 const SCRIPT_OR_STYLE_TAG = /<\/?(?:script|style)\b[^<>]*>/gi;
+const LINK_TAG = /<a\b[^<>]*?\bhref=["']([^"'<>]*)["'][^<>]*>/gi;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', num: '#' };
 
 /** The text of one email, from Gmail's print view, read with the browser's Gmail session. */
@@ -23,13 +24,18 @@ export function onlyMessageText(html: string): string | undefined {
   return messages.length === 1 ? htmlToText(messages[0]!) : undefined;
 }
 
-/** Plain text in one linear pass per step, whatever the email's markup: no step can backtrack. */
+/**
+ * Plain text followed by the email's link targets, in one linear pass per step whatever the email's
+ * markup: no step can backtrack.
+ */
 function htmlToText(html: string): string {
-  return html
+  const content = html
     .split(SCRIPT_OR_STYLE_TAG)
     .filter((_, index) => index % 2 === 0)
+    .join(' ');
+  const links = [...content.matchAll(LINK_TAG)].map((match) => match[1]);
+  return [content.replace(/<[^<>]*>/g, ' '), ...links]
     .join(' ')
-    .replace(/<[^<>]*>/g, ' ')
     .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi, (entity, name: string) => decodeEntity(name) ?? entity)
     .replace(/\s+/g, ' ')
     .trim();

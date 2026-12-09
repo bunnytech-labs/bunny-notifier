@@ -80,6 +80,8 @@ export type IncidentStatus = PagerDutyIncident['status'];
 export interface IncidentSummary {
   status: IncidentStatus;
   title: string;
+  /** The PagerDuty account the incident belongs to, e.g. acme.pagerduty.com. */
+  accountHost?: string;
 }
 
 /** An incident's status and title by its number, or undefined when this account has no such incident. */
@@ -88,7 +90,7 @@ export async function fetchIncident(source: PagerDutySource, incidentNumber: num
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
   const { incident } = (await response.json()) as { incident: PagerDutyIncident };
-  return { status: incident.status, title: incident.title };
+  return { status: incident.status, title: incident.title, accountHost: accountHostOf(incident.html_url) };
 }
 
 /** Marks the incident resolved in PagerDuty. */
@@ -124,6 +126,14 @@ async function currentUser(source: PagerDutySource): Promise<PagerDutyUser | und
     const { user } = await pagerDutyGet<{ user: PagerDutyUser }>(source, `${API_ORIGINS[source.region]}/users/me`);
     currentUserByToken.set(key, user);
     return user;
+  } catch {
+    return undefined;
+  }
+}
+
+function accountHostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.toLowerCase();
   } catch {
     return undefined;
   }

@@ -9,7 +9,19 @@ const printView = (...bodies: string[]) =>
 describe('onlyMessageText', () => {
   it('reads the text of a one-message thread, tags and entities resolved', () => {
     const text = onlyMessageText(printView('<p>Incident <a href="https://acme.pagerduty.com/incidents/Q1">&#35;2160</a>&nbsp;Claude asks</p><style>p{}</style>'));
-    expect(text).toBe('Incident #2160 Claude asks');
+    expect(text).toBe('Incident #2160 Claude asks https://acme.pagerduty.com/incidents/Q1');
+  });
+
+  it('ends with the link targets, so the account an email links to can be told', () => {
+    const html = `<table class="message"><tr><td><a href="https://acme.pagerduty.com/incidents/Q1?a=1&amp;b=2">Incident #42</a> Disk full</td></tr></table>`;
+    expect(onlyMessageText(html)).toBe('Incident #42 Disk full https://acme.pagerduty.com/incidents/Q1?a=1&b=2');
+  });
+
+  it('stays fast on markup that would make a backtracking pattern crawl', () => {
+    const hostile = `<table class="message"><tr><td>${'<script x'.repeat(20_000)}${'<a href="x" '.repeat(20_000)}Incident #1</td></tr></table>`;
+    const started = performance.now();
+    onlyMessageText(hostile);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it('gives up on a longer thread or a page without messages', () => {

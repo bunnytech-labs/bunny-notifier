@@ -59,18 +59,27 @@ describe('incidentNumbersIn', () => {
 });
 
 describe('namesIncident', () => {
+  const acme = (title: string) => ({ title, accountHost: 'acme.pagerduty.com' });
+
   it('matches the incident title anywhere in the email, ignoring case and spacing', () => {
-    expect(namesIncident(fullText, 'Disk full')).toBe(true);
-    expect(namesIncident('Incident #42 PAYMENTS   api returning 500s', 'Payments API returning 500s')).toBe(true);
+    expect(namesIncident(fullText, acme('Disk full'))).toBe(true);
+    expect(namesIncident('Incident #42 PAYMENTS   api returning 500s', acme('Payments API returning 500s'))).toBe(true);
   });
 
   it("tells another account's incident with the same number apart", () => {
-    expect(namesIncident('Incident #42 Payments API returning 500s', 'Old staging alert')).toBe(false);
-    expect(namesIncident(fullText, '')).toBe(false);
+    expect(namesIncident('Incident #42 Payments API returning 500s', acme('Old staging alert'))).toBe(false);
+    expect(namesIncident(fullText, acme(''))).toBe(false);
+  });
+
+  it('requires the account the email links to, when it links to one', () => {
+    const linking = (host: string) => `Incident #42 Disk full https://${host}/incidents/Q1ABC`;
+    expect(namesIncident(linking('acme.pagerduty.com'), acme('Disk full'))).toBe(true);
+    expect(namesIncident(linking('other.pagerduty.com'), acme('Disk full'))).toBe(false);
+    expect(namesIncident(`${linking('acme.pagerduty.com')} ${linking('other.pagerduty.com')}`, acme('Disk full'))).toBe(false);
   });
 
   it('accepts a long title cut short in the email', () => {
     const title = 'Checkout error rate above 5% in eu-west-1 for the last fifteen minutes';
-    expect(namesIncident(`Incident #9 ${title.slice(0, 45)}…`, title)).toBe(true);
+    expect(namesIncident(`Incident #9 ${title.slice(0, 45)}…`, acme(title))).toBe(true);
   });
 });

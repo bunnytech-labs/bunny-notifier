@@ -1,7 +1,7 @@
 import { Play, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button, IconButton, Select, SettingRow, Switch } from '@/components/ui';
-import { SOUND_OPTIONS, playSound } from '@/features/alerts/sound-player';
+import { SOUND_OPTIONS, isCustomSound, playSound } from '@/features/alerts/sound-player';
 import type { AlertSettings, SoundId } from '@/features/sources';
 
 const MAX_CUSTOM_SOUND_BYTES = 1_000_000;
@@ -27,13 +27,17 @@ export function AlertsEditor({
 
   const loadCustomSound = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > MAX_CUSTOM_SOUND_BYTES) {
+    if (!file.type.startsWith('audio/') || file.size > MAX_CUSTOM_SOUND_BYTES) {
       setSoundError('Choose an audio file under 1 MB');
       return;
     }
     setSoundError(undefined);
     const reader = new FileReader();
-    reader.onload = () => update({ customSound: String(reader.result) });
+    reader.onload = () => {
+      const sound = String(reader.result);
+      if (isCustomSound(sound)) update({ customSound: sound });
+      else setSoundError('Choose an audio file under 1 MB');
+    };
     reader.readAsDataURL(file);
   };
 
