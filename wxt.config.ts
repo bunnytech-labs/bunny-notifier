@@ -12,7 +12,8 @@ export default defineConfig({
   manifest: {
     name: 'Bunny Notifier',
     description: 'Unread Gmail and open PagerDuty incidents in your toolbar, with sounds and desktop notifications',
-    permissions: ['storage', 'alarms', 'notifications', 'offscreen', 'cookies', 'webRequest', 'webRequestAuthProvider'],
+    // unlimitedStorage: custom sound files must never crowd out the checks' state, or alerts would stop.
+    permissions: ['storage', 'unlimitedStorage', 'alarms', 'notifications', 'offscreen', 'cookies', 'webRequest', 'webRequestAuthProvider'],
     host_permissions: [
       'https://mail.google.com/*',
       'https://api.pagerduty.com/*',

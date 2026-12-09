@@ -61,6 +61,7 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 | Permission | Justification |
 | --- | --- |
 | `storage` | Saves the user's accounts, alert settings and the latest items so the popup and badge can show them. |
+| `unlimitedStorage` | Custom alert sounds are audio files kept in extension storage; without it, a few of them could fill the 10 MB quota and stop the latest items from being saved, which would silence alerts. |
 | `alarms` | Checks Gmail and PagerDuty for new items on the interval the user chooses. |
 | `notifications` | Shows a desktop notification for each new email or incident, when the user turns it on. |
 | `offscreen` | Plays the alert sound; Manifest V3 service workers cannot play audio. |
