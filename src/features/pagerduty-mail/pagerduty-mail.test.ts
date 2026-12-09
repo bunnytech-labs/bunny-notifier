@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedItem } from '../sources/sources.types';
-import { incidentNumbers, isFullyResolved, isPagerDutyAlertEmail, regionOfSender } from './pagerduty-mail';
+import { allIncidentNumbers, incidentNumbers, isFullyResolved, isPagerDutyAlertEmail, regionOfSender } from './pagerduty-mail';
 
 const email = (overrides: Partial<FeedItem> = {}): FeedItem => ({
   id: 'm1',
@@ -30,6 +30,14 @@ describe('PagerDuty alert emails', () => {
     expect(incidentNumbers(email())).toEqual([2160, 2161]);
     expect(incidentNumbers(email({ title: '[PagerDuty ALERT] Incident #77 triggered', snippet: 'Order #12 failed' }))).toEqual([77]);
     expect(incidentNumbers(email({ snippet: 'You have 3 triggered incidents' }))).toEqual([]);
+  });
+
+  it('trusts the numbers only when they are all the incidents the subject announces', () => {
+    expect(allIncidentNumbers(email({ title: '[PagerDuty ALERT] You have 2 TRIGGERED Incidents (a42c8)' }))).toEqual([2160, 2161]);
+    expect(allIncidentNumbers(email())).toBeUndefined(); // 3 announced, 2 in the snippet
+    expect(allIncidentNumbers(email({ title: '[PagerDuty ALERT] Incident #77 triggered', snippet: '' }))).toEqual([77]);
+    expect(allIncidentNumbers(email({ title: '[PagerDuty ALERT] Incident #77 triggered' }))).toBeUndefined();
+    expect(allIncidentNumbers(email({ title: '[PagerDuty ALERT] Something happened' }))).toBeUndefined();
   });
 
   it('tells the EU service region from the sender', () => {

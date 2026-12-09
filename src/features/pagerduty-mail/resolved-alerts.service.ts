@@ -2,7 +2,7 @@ import { withoutHandled, rememberHandled } from '../actions/handled.storage';
 import { runGmailAction } from '../gmail/gmail.actions';
 import { fetchIncidentStatus, type IncidentStatus } from '../pagerduty/pagerduty.api';
 import type { FeedItem, FetchResult, GmailSource, PagerDutySource } from '../sources/sources.types';
-import { incidentNumbers, isFullyResolved, isPagerDutyAlertEmail, regionOfSender } from './pagerduty-mail';
+import { allIncidentNumbers, isFullyResolved, isPagerDutyAlertEmail, regionOfSender } from './pagerduty-mail';
 
 /** Resolved stays resolved, so those answers are kept; anything else is asked again next time. */
 const resolvedIncidents = new Set<string>();
@@ -42,24 +42,32 @@ async function markRead(source: GmailSource, emails: FeedItem[]): Promise<void> 
 }
 
 async function allIncidentsResolved(email: FeedItem, pagerDutySources: PagerDutySource[]): Promise<boolean> {
-  const numbers = incidentNumbers(email);
-  if (numbers.length === 0) return false;
-  const region = regionOfSender(email);
-  const candidates = pagerDutySources
-    .filter((source) => source.apiToken.trim())
-    .sort((a, b) => Number(b.region === region) - Number(a.region === region));
-  const statuses = await Promise.all(numbers.map((number) => statusOf(number, candidates)));
+  const numbers = allIncidentNumbers(email);
+  const account = sendingAccount(email, pagerDutySources);
+  if (!numbers || !account) return false;
+  const statuses = await Promise.all(numbers.map((number) => statusOf(number, account)));
   return isFullyResolved(statuses);
 }
 
-/** The first account that knows the incident answers; a failure counts as unknown. */
-async function statusOf(incidentNumber: number, candidates: PagerDutySource[]): Promise<IncidentStatus | undefined> {
-  for (const source of candidates) {
-    const key = `${source.apiToken}#${incidentNumber}`;
-    if (resolvedIncidents.has(key)) return 'resolved';
-    const status = await fetchIncidentStatus(source, incidentNumber).catch(() => undefined);
-    if (status === 'resolved') resolvedIncidents.add(key);
-    if (status) return status;
-  }
-  return undefined;
+/**
+ * Incident numbers are per account, and the feed shows only the sender's region, so the email can be
+ * checked only when exactly one account (one token) in that region could have sent it.
+ */
+function sendingAccount(email: FeedItem, pagerDutySources: PagerDutySource[]): PagerDutySource | undefined {
+  const region = regionOfSender(email);
+  const byToken = new Map(
+    pagerDutySources
+      .filter((source) => source.region === region && source.apiToken.trim())
+      .map((source) => [source.apiToken.trim(), source]),
+  );
+  return byToken.size === 1 ? [...byToken.values()][0] : undefined;
+}
+
+/** A failed lookup counts as unknown, which keeps the alert. */
+async function statusOf(incidentNumber: number, account: PagerDutySource): Promise<IncidentStatus | undefined> {
+  const key = `${account.apiToken.trim()}#${incidentNumber}`;
+  if (resolvedIncidents.has(key)) return 'resolved';
+  const status = await fetchIncidentStatus(account, incidentNumber).catch(() => undefined);
+  if (status === 'resolved') resolvedIncidents.add(key);
+  return status;
 }

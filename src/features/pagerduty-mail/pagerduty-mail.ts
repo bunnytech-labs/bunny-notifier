@@ -11,6 +11,19 @@ export function incidentNumbers(item: FeedItem): number[] {
   return [...new Set([...text.matchAll(/\bincident\s*#\s?(\d{1,9})\b/gi)].map((match) => Number(match[1])))];
 }
 
+/** How many incidents the subject covers: "You have 3 TRIGGERED Incidents" → 3, "… Incident #2160 …" → 1. */
+export function announcedIncidentCount(item: FeedItem): number | undefined {
+  const count = /\byou have (\d+) triggered incidents?\b/i.exec(item.title);
+  if (count) return Number(count[1]);
+  return /\bincident\s*#\s?\d/i.test(item.title) ? 1 : undefined;
+}
+
+/** Every incident the email covers, or undefined when its subject and snippet don't name them all. */
+export function allIncidentNumbers(item: FeedItem): number[] | undefined {
+  const numbers = incidentNumbers(item);
+  return numbers.length > 0 && numbers.length === announcedIncidentCount(item) ? numbers : undefined;
+}
+
 /** no-reply@eu.pagerduty.com comes from the EU service region. */
 export function regionOfSender(item: FeedItem): PagerDutyRegion {
   return /@(?:[\w-]+\.)*eu\.pagerduty\.com$/i.test(item.authorEmail ?? '') ? 'eu' : 'us';
