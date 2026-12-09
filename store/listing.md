@@ -75,7 +75,7 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 
 - Personally identifiable information: yes (sender names and email addresses shown in the list; the PagerDuty user's email with *Only incidents assigned to me* or *Done*).
 - Authentication information: yes (the PagerDuty API token the user enters).
-- Personal communications: yes (subjects and snippets of unread email).
+- Personal communications: yes (subjects and snippets of unread email; the text of PagerDuty's reminder emails, to read their incident numbers).
 - All other categories: no.
 
 Certify all three: the data is not sold to third parties, not used or transferred for purposes unrelated to the single purpose, and not used to determine creditworthiness or for lending.
