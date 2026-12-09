@@ -1,6 +1,6 @@
 {
   "name": "bunny-notifier",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Gmail and PagerDuty notifications in your Chrome toolbar",
   "type": "module",
   "private": true,
