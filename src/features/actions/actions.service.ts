@@ -4,7 +4,7 @@ import { runGmailAction } from '../gmail/gmail.actions';
 import { resolveIncident } from '../pagerduty/pagerduty.api';
 import { syncRinging } from '../ringing/ringing.service';
 import type { BackgroundResponse } from '../messaging';
-import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { settingsItem, sourceStatesItem, updateSourceStates } from '../sources/sources.storage';
 import { quickActionOf, type GmailSource } from '../sources/sources.types';
 import { handledItemsItem, rememberHandled } from './handled.storage';
 
@@ -63,17 +63,13 @@ async function findGmailSource(sourceId: string): Promise<GmailSource | undefine
 /** Hides handled items now, without waiting for the next check or for Gmail's feed to catch up. */
 async function hideItems(sourceId: string, itemIds: string[]): Promise<void> {
   await rememberHandled(sourceId, itemIds);
-  const states = await sourceStatesItem.getValue();
-  const state = states[sourceId];
-  if (!state) return;
-
   const ids = new Set(itemIds);
-  const removed = state.items.filter((item) => ids.has(item.id)).length;
-  const next = {
-    ...states,
-    [sourceId]: { ...state, items: state.items.filter((item) => !ids.has(item.id)), count: Math.max(0, state.count - removed) },
-  };
-  await sourceStatesItem.setValue(next);
+  const next = await updateSourceStates((states) => {
+    const state = states[sourceId];
+    if (!state) return states;
+    const removed = state.items.filter((item) => ids.has(item.id)).length;
+    return { ...states, [sourceId]: { ...state, items: state.items.filter((item) => !ids.has(item.id)), count: Math.max(0, state.count - removed) } };
+  });
   await updateBadge(Object.values(next));
 }
 

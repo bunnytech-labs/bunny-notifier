@@ -4,7 +4,7 @@ import { alertNewItems } from '../alerts/alerts.service';
 import { updateBadge } from '../badge/badge.service';
 import { lookupBudget, withoutResolvedPagerDutyAlerts, type LookupBudget } from '../pagerduty-mail/resolved-alerts.service';
 import { syncRinging } from '../ringing/ringing.service';
-import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { settingsItem, sourceStatesItem, updateSourceStates } from '../sources/sources.storage';
 import type { FeedItem, PagerDutySource, Source, SourceState } from '../sources/sources.types';
 import { fetchSource } from './fetch-source';
 import { findNewItems, nextBaseline } from './new-items';
@@ -90,10 +90,10 @@ async function runPoll(): Promise<void> {
       }),
     );
     // Then drop what disabled or removed sources left behind.
-    await sourceStatesItem
-      .setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])))
-      .catch((error) => console.error('Storing the check failed', error));
-    await updateBadge(results.map(({ state }) => state)).catch((error) => console.error('Badge failed', error));
+    const kept = await updateSourceStates((states) => Object.fromEntries(Object.entries(states).filter(([id]) => enabledIds.has(id)))).catch(
+      (error) => (console.error('Storing the check failed', error), Object.fromEntries(results.map(({ source, state }) => [source.id, state]))),
+    );
+    await updateBadge(Object.values(kept)).catch((error) => console.error('Badge failed', error));
     // With no PagerDuty source left to check, a ring from one just turned off still has to stop.
     if (!enabled.some((source) => source.kind === 'pagerduty')) await syncRinging();
   } catch (error) {
@@ -111,8 +111,10 @@ let publishing: Promise<void> = Promise.resolve();
  */
 function publish({ source, state, newItems }: PollResult, enabledIds: Set<string>): Promise<void> {
   publishing = publishing.then(async () => {
-    const states = { ...(await sourceStatesItem.getValue().catch(() => ({}))), [source.id]: state };
-    await sourceStatesItem.setValue(states).catch((error) => console.error('Storing the check failed', error));
+    const states = await updateSourceStates((stored) => ({ ...stored, [source.id]: state })).catch(async (error) => {
+      console.error('Storing the check failed', error);
+      return { ...(await sourceStatesItem.getValue().catch(() => ({}))), [source.id]: state };
+    });
     const shown = Object.entries(states).filter(([id]) => enabledIds.has(id)).map(([, each]) => each);
     await updateBadge(shown).catch((error) => console.error('Badge failed', error));
     if (source.kind === 'pagerduty') await syncRinging(states).catch((error) => console.error('Ringing failed', error));

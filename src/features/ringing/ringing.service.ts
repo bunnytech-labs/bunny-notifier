@@ -3,6 +3,10 @@ import { startRingingOffscreen, stopRingingOffscreen } from '../alerts/offscreen
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import type { SilenceTarget } from '../messaging';
 import type { SourceState } from '../sources/sources.types';
+import { createQueue } from '@/utils/queue';
+
+/** Ring updates and silences run one at a time, so a silence is never lost to a ring update reading before it. */
+const inOrder = createQueue();
 import { pruneSilenced, ringingIncidents, type SilencedIncidents } from './ringing';
 
 export const silencedIncidentsItem = storage.defineItem<SilencedIncidents>('local:silencedIncidents', {
@@ -13,7 +17,11 @@ export const silencedIncidentsItem = storage.defineItem<SilencedIncidents>('loca
  * Starts the ring while a triggered incident needs attention, and stops it once none does. A check passes
  * its fresh states, so the ring follows them even if storing them failed.
  */
-export async function syncRinging(statesNow?: Record<string, SourceState>): Promise<void> {
+export function syncRinging(statesNow?: Record<string, SourceState>): Promise<void> {
+  return inOrder(() => applyRinging(statesNow));
+}
+
+async function applyRinging(statesNow?: Record<string, SourceState>): Promise<void> {
   const [{ sources }, states, silenced] = await Promise.all([
     settingsItem.getValue(),
     statesNow ?? sourceStatesItem.getValue(),
@@ -27,11 +35,13 @@ export async function syncRinging(statesNow?: Record<string, SourceState>): Prom
   else await stopRingingOffscreen();
 }
 
-/** Silences the given incidents, or every incident ringing right now when none are given. */
-export async function silenceIncidents(targets: SilenceTarget[]): Promise<void> {
-  const silenced = await silencedIncidentsItem.getValue();
-  const next = { ...silenced };
-  for (const { sourceId, itemIds } of targets) next[sourceId] = [...new Set([...(next[sourceId] ?? []), ...itemIds])];
-  await silencedIncidentsItem.setValue(next);
-  await syncRinging();
+/** Silences exactly the given incidents. */
+export function silenceIncidents(targets: SilenceTarget[]): Promise<void> {
+  return inOrder(async () => {
+    const silenced = await silencedIncidentsItem.getValue();
+    const next = { ...silenced };
+    for (const { sourceId, itemIds } of targets) next[sourceId] = [...new Set([...(next[sourceId] ?? []), ...itemIds])];
+    await silencedIncidentsItem.setValue(next);
+    await applyRinging();
+  });
 }
