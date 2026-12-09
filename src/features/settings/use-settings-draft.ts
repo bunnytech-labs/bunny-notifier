@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsItem, type Settings, type Source } from '@/features/sources';
 import { useStorageValue } from '@/hooks/use-storage-value';
-
-const sameSettings = (a?: Settings, b?: Settings) => JSON.stringify(a) === JSON.stringify(b);
+import { deepEqual } from '@/utils/deep-equal';
 
 /** Edits stay local until saved; saved changes from elsewhere replace an untouched draft. */
 export function useSettingsDraft() {
@@ -12,8 +11,9 @@ export function useSettingsDraft() {
 
   useEffect(() => {
     if (!saved) return;
-    setDraft((current) => (!current || sameSettings(current, lastSaved.current) ? saved : current));
+    const previous = lastSaved.current;
     lastSaved.current = saved;
+    setDraft((current) => (!current || deepEqual(current, previous) ? saved : current));
   }, [saved]);
 
   const updateSettings = useCallback((update: (settings: Settings) => Settings) => {
@@ -30,7 +30,7 @@ export function useSettingsDraft() {
 
   return {
     draft,
-    dirty: !!saved && !!draft && !sameSettings(saved, draft),
+    dirty: !!saved && !!draft && !deepEqual(saved, draft),
     updateSettings,
     updateSource,
     save: () => draft && settingsItem.setValue(draft),

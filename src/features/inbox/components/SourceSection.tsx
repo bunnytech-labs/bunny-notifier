@@ -7,10 +7,11 @@ import { ItemRow } from './ItemRow';
 
 const EMPTY_TEXT = { gmail: 'No unread mail', pagerduty: 'No open incidents' };
 const KIND_LABEL = { gmail: 'Gmail', pagerduty: 'PagerDuty' };
+const KIND_SUBTITLE = { gmail: 'Gmail', pagerduty: 'Open incidents' };
 
 export function SourceSection({ source, state }: { source: Source; state?: SourceState }) {
   const name = sourceDisplayName(source, state);
-  const subtitle = state?.accountLabel && state.accountLabel !== name ? state.accountLabel : KIND_LABEL[source.kind];
+  const subtitle = state?.accountLabel && state.accountLabel !== name ? state.accountLabel : KIND_SUBTITLE[source.kind];
   const hiddenCount = state && !state.error ? state.count - state.items.length : 0;
 
   return (
