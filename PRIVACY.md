@@ -3,7 +3,7 @@
 What data the Bunny Notifier browser extension reads, where it keeps it, and where it sends it.
 Open this before installing, or when filling in a store's privacy questions; it is the extension's published privacy policy.
 
-Effective 9 December 2026; updated the same day for archive and mark as read, for resolving incidents, to say exactly when reminder emails are read and marked read, and that every signed-in Gmail account is watched from install.
+Effective 9 December 2026; updated 10 December 2026 to say exactly when reminder emails are read and marked read, and that every signed-in Gmail account is watched from install.
 
 ## What it reads
 
