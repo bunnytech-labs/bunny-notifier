@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ArrowLeft, ArrowRight, LockKeyhole, Puzzle, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LockKeyhole, Puzzle, RotateCw, User } from 'lucide-react';
 
 const root = path.resolve(import.meta.dirname, '..');
 mkdirSync(path.join(root, 'store'), { recursive: true });
@@ -52,7 +52,8 @@ const css = `
   .ext { width: 19px; height: 19px; }
   .badge { position: absolute; right: -2px; bottom: 1px; min-width: 16px; height: 13px; padding: 0 3px; border-radius: 7px;
     background: #dc2626; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 13px; text-align: center; }
-  .avatar { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ec4899); }
+  /* A muted profile button, so the extension's icon and badge are the only colour in the toolbar. */
+  .avatar { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #232427; color: #6b6f76; }
 
   .popup { position: absolute; border-radius: 12px; overflow: hidden;
     box-shadow: 0 28px 70px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .12); }
@@ -92,7 +93,7 @@ function browser({ url, page, badge = '5', pressed = false, overlay = '' }) {
       <div class="omnibox">${lucide(LockKeyhole, 13)}${url}</div>
       <div class="btn${pressed ? ' pressed' : ''}"><img class="ext" src="${icon}"><span class="badge">${badge}</span></div>
       <div class="btn">${lucide(Puzzle)}</div>
-      <div class="btn"><div class="avatar"></div></div>
+      <div class="btn"><div class="avatar">${lucide(User, 13)}</div></div>
     </div>
     ${page}
     ${overlay}
