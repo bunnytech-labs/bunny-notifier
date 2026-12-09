@@ -20,6 +20,26 @@ interface PollResult {
 
 let currentPoll: Promise<void> | undefined;
 let queuedPoll: Promise<void> | undefined;
+/** Sources whose list changed (account, token, region or filters): their next check starts over, like a first one. */
+const startingOver = new Set<string>();
+
+export function startOver(sourceIds: string[]): void {
+  for (const id of sourceIds) startingOver.add(id);
+}
+
+/** Sources that now list something else than before, so what was seen, alerted or kept for them no longer applies. */
+export function sourcesWithNewList(next: Source[], previous: Source[] = []): string[] {
+  const listBefore = new Map(previous.map((source) => [source.id, listOf(source)]));
+  return next.filter((source) => listBefore.has(source.id) && listBefore.get(source.id) !== listOf(source)).map((source) => source.id);
+}
+
+function listOf(source: Source): string {
+  return JSON.stringify(
+    source.kind === 'gmail'
+      ? [source.accountIndex, source.label]
+      : [source.region, source.apiToken.trim(), source.onlyMine, source.onlyHighUrgency, source.includeAcknowledged],
+  );
+}
 
 /** Runs one check of every source; a call during a check queues exactly one more. */
 export function pollAll(): Promise<void> {
@@ -45,6 +65,8 @@ export async function schedulePolling(): Promise<void> {
 async function runPoll(): Promise<void> {
   try {
     await forgetExpiredHandled();
+    const fresh = new Set(startingOver);
+    startingOver.clear();
     const [{ sources }, previousStates, handled] = await Promise.all([
       settingsItem.getValue(),
       sourceStatesItem.getValue(),
@@ -55,7 +77,9 @@ async function runPoll(): Promise<void> {
     const pagerDutySources = sources.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
     const budget = lookupBudget();
     const results = await Promise.all(
-      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id], pagerDutySources, budget)),
+      enabled.map((source) =>
+        pollSource(source, fresh.has(source.id) ? undefined : previousStates[source.id], handled[source.id], pagerDutySources, budget),
+      ),
     );
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));

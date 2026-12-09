@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gmailEntryXml, gmailFeedXml, incident } from '@/test/fixtures';
 import { createGmailSource, createPagerDutySource } from '../sources/sources.factory';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
-import { pollAll } from './poll.service';
+import { pollAll, sourcesWithNewList, startOver } from './poll.service';
 
 const { playSoundOffscreen, startRingingOffscreen, stopRingingOffscreen } = vi.hoisted(() => ({
   playSoundOffscreen: vi.fn(),
@@ -126,6 +126,31 @@ describe('pollAll', () => {
     await pollAll();
     expect(stopRingingOffscreen).toHaveBeenCalled();
     expect(startRingingOffscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps ringing for the last known incident while a check fails', async () => {
+    serve({ mail: [], incidents: [incident()] });
+    await pollAll();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: { message: 'Rate Limit Exceeded' } }, { status: 429 })));
+    await pollAll();
+
+    expect(stopRingingOffscreen).not.toHaveBeenCalled();
+    expect((await sourceStatesItem.getValue())[pagerDuty.id]?.error).toBe('PagerDuty: Rate Limit Exceeded');
+    expect(await fakeBrowser.action.getBadgeBackgroundColor({})).toEqual([220, 38, 38, 255]);
+  });
+
+  it('starts a source over once its token or filters change, so incidents seen with the old ones stop ringing', async () => {
+    serve({ mail: [], incidents: [incident()] });
+    await pollAll();
+    const changed = { ...pagerDuty, apiToken: 'another-token' };
+    await settingsItem.setValue({ pollMinutes: 1, sources: [gmail, changed] });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+
+    startOver(sourcesWithNewList([gmail, changed], [gmail, pagerDuty]));
+    await pollAll();
+
+    expect((await sourceStatesItem.getValue())[pagerDuty.id]?.items).toEqual([]);
+    expect(stopRingingOffscreen).toHaveBeenCalled();
   });
 
   it("stays quiet for PagerDuty's reminder email once its incident is resolved, but not while it is open", async () => {

@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { registerNotificationHandlers } from '@/features/alerts';
 import { detectGmailAccounts } from '@/features/gmail';
-import { POLL_ALARM, pollAll, schedulePolling } from '@/features/polling';
+import { POLL_ALARM, pollAll, schedulePolling, sourcesWithNewList, startOver } from '@/features/polling';
 import { silenceIncidents } from '@/features/ringing';
 import { createGmailSource, settingsItem } from '@/features/sources';
 import { markAllRead, runQuickAction } from '@/features/actions';
@@ -15,7 +15,10 @@ export default defineBackground(() => {
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === POLL_ALARM) void pollAll();
   });
-  settingsItem.watch(() => void startPolling());
+  settingsItem.watch((settings, previous) => {
+    startOver(sourcesWithNewList(settings.sources, previous?.sources));
+    void startPolling();
+  });
   registerNotificationHandlers();
   cancelGmailPasswordPrompts();
 

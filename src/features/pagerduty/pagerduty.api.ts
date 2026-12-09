@@ -104,8 +104,11 @@ async function triggeredIncidents(source: PagerDutySource, userId?: string): Pro
   return { incidents, total };
 }
 
+/** The first copy of each incident: one that changed status between the two requests counts as triggered. */
 function uniqueById(incidents: PagerDutyIncident[]): PagerDutyIncident[] {
-  return [...new Map(incidents.map((incident) => [incident.id, incident])).values()];
+  const byId = new Map<string, PagerDutyIncident>();
+  for (const incident of incidents) if (!byId.has(incident.id)) byId.set(incident.id, incident);
+  return [...byId.values()];
 }
 
 export type IncidentStatus = PagerDutyIncident['status'];
@@ -159,8 +162,21 @@ async function currentUser(source: PagerDutySource): Promise<PagerDutyUser | und
     const { user } = await pagerDutyGet<{ user: PagerDutyUser }>(source, `${API_ORIGINS[source.region]}/users/me`);
     currentUserByToken.set(key, user);
     return user;
-  } catch {
-    return undefined;
+  } catch (error) {
+    // An account key has no user, and PagerDuty refuses it with a client error; anything else is a failed check.
+    if (error instanceof PagerDutyError && NO_USER_STATUSES.has(error.status)) return undefined;
+    throw error;
+  }
+}
+
+const NO_USER_STATUSES = new Set([400, 403, 404]);
+
+class PagerDutyError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
   }
 }
 
@@ -187,8 +203,8 @@ function tokenRequest(source: PagerDutySource): RequestInit & { headers: Record<
 
 async function pagerDutyGet<T>(source: PagerDutySource, url: string): Promise<T> {
   const response = await fetch(url, tokenRequest(source));
-  if (response.status === 401) throw new Error('PagerDuty rejected the API token');
-  if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
+  if (response.status === 401) throw new PagerDutyError('PagerDuty rejected the API token', 401);
+  if (!response.ok) throw new PagerDutyError(`PagerDuty: ${await readErrorMessage(response)}`, response.status);
   return response.json() as Promise<T>;
 }
 

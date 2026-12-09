@@ -88,6 +88,14 @@ describe('fetchPagerDuty', () => {
     expect(result.homeUrl).toBe('https://app.pagerduty.com/incidents');
   });
 
+  it('fails the check, rather than blaming the token, when PagerDuty cannot say who owns it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: { message: 'Service Unavailable' } }, { status: 503 })));
+    await expect(fetchPagerDuty(source({ apiToken: 'flaky-token', onlyMine: true }))).rejects.toThrow('PagerDuty: Service Unavailable');
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: { message: 'Account keys have no user' } }, { status: 400 })));
+    await expect(fetchPagerDuty(source({ apiToken: 'account-key', onlyMine: true }))).rejects.toThrow('needs a personal (user) API token');
+  });
+
   it('explains token problems', async () => {
     await expect(fetchPagerDuty(source({ apiToken: ' ' }))).rejects.toThrow('Add a PagerDuty API token');
 
