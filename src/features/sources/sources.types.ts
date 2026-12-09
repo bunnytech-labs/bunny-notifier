@@ -65,6 +65,8 @@ export interface FeedItem {
   title: string;
   /** Sender for mail, service for incidents. */
   author: string;
+  /** The sender's address, for mail. */
+  authorEmail?: string;
   snippet: string;
   url: string;
   /** ISO date. */

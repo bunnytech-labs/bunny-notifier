@@ -31,6 +31,14 @@ function entry(id, subject, name, issued) {
 <issued>${issued}</issued><id>${id}</id><author><name>${name}</name><email>c@example.com</email></author></entry>`;
 }
 
+/** PagerDuty's bundled reminder, which can arrive after its incident was resolved. */
+function pagerDutyReminder(id, incidentNumber, issued) {
+  return `<entry><title>[PagerDuty ALERT] You have 1 TRIGGERED Incident (a42c8)</title>
+<summary>Incident #${incidentNumber} Checkout error rate above 5%</summary>
+<link rel="alternate" href="https://mail.google.com/mail?account_id=x&amp;message_id=${id}hex&amp;view=conv" type="text/html"/>
+<issued>${issued}</issued><id>${id}</id><author><name>PagerDuty</name><email>no-reply@pagerduty.com</email></author></entry>`;
+}
+
 function feed(index) {
   const email = accounts[index] ?? accounts[0];
   const entries = mail[index] ?? [];
@@ -73,8 +81,14 @@ await context.addCookies([0, 1].map((index) => ({
 })));
 await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/$/, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Gmail</h1>' }));
 const resolved = [];
+const statusByNumber = { 2160: 'resolved' };
 await context.route('https://api.pagerduty.com/incidents**', (route) => {
   const request = route.request();
+  const lookup = /\/incidents\/(\d+)$/.exec(new URL(request.url()).pathname);
+  if (lookup && request.method() === 'GET') {
+    const status = statusByNumber[lookup[1]];
+    return status ? route.fulfill({ json: { incident: { id: 'Q2160', incident_number: Number(lookup[1]), status } } }) : route.fulfill({ status: 404, json: {} });
+  }
   if (request.method() === 'PUT') {
     resolved.push({ path: new URL(request.url()).pathname, from: request.headers()['from'], status: request.postDataJSON().incident.status });
     return route.fulfill({ json: { incident: { id: 'P2', status: 'resolved' } } });
@@ -168,7 +182,7 @@ await soundPage.close();
 const ringWatcher = await context.newPage();
 await ringWatcher.goto(`chrome-extension://${extensionId}/offscreen.html`);
 const isRinging = async () => (await ringWatcher.title()).includes('ringing');
-mail[0] = [entry('m2', 'Invoice #4411 is ready', 'Billing Team', '2026-12-09T11:00:00Z'), ...mail[0]];
+mail[0] = [pagerDutyReminder('r1', 2160, '2026-12-09T11:12:00Z'), entry('m2', 'Invoice #4411 is ready', 'Billing Team', '2026-12-09T11:00:00Z'), ...mail[0]];
 mail[1] = [entry('m3', 'Deploy finished', 'CI Bot', '2026-12-09T11:05:00Z')];
 incidents = [incident('P2', 'triggered', 'Checkout error rate above 5%', '2026-12-09T11:10:00Z'), ...incidents];
 await sw(() => chrome.alarms.create('poll', { when: Date.now() + 100, periodInMinutes: 1 }));
@@ -187,6 +201,11 @@ const badge3 = await sw(() => chrome.action.getBadgeText({}));
 const color3 = await sw(() => chrome.action.getBadgeBackgroundColor({}));
 check('badge counts all sources', badge3 === '5', `badge "${badge3}"`);
 check('badge turns red for triggered incident', color3.join(',') === '220,38,38,255', color3.join(','));
+check("PagerDuty's reminder for a resolved incident stays quiet and is marked read",
+  !Object.keys(notifications).some((id) => id.endsWith(':r1'))
+  && gmailActions.some((request) => request.operations.some((op) => op.code === 3 && op.thread === 'r1hex')),
+  JSON.stringify(gmailActions.map((request) => request.operations)));
+gmailActions.length = 0;
 await waitFor('ringing', isRinging).catch(() => {});
 check('a triggered incident rings until handled', await isRinging());
 
@@ -211,6 +230,7 @@ const expected = ['alice@example.com', 'bob@example.com', 'PagerDuty', 'Checkout
 check('popup shows both Gmail accounts and PagerDuty', expected.every((t) => text.includes(t)),
   expected.filter((t) => !text.includes(t)).map((t) => `missing ${t}`).join(', '));
 check('popup decodes entities in snippets', text.includes("'quoted' …"));
+check("the resolved incident's reminder is not listed", !text.includes('[PagerDuty ALERT]'));
 await popup.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
 await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
 await popup.waitForTimeout(300); // let hover colour transitions settle

@@ -2,9 +2,10 @@ import { browser } from 'wxt/browser';
 import { forgetExpiredHandled, handledItemsItem, withoutHandled } from '../actions/handled.storage';
 import { alertNewItems } from '../alerts/alerts.service';
 import { updateBadge } from '../badge/badge.service';
+import { withoutResolvedPagerDutyAlerts } from '../pagerduty-mail/resolved-alerts.service';
 import { syncRinging } from '../ringing/ringing.service';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
-import type { FeedItem, Source, SourceState } from '../sources/sources.types';
+import type { FeedItem, PagerDutySource, Source, SourceState } from '../sources/sources.types';
 import { fetchSource } from './fetch-source';
 import { findNewItems, nextBaseline } from './new-items';
 
@@ -50,8 +51,9 @@ async function runPoll(): Promise<void> {
       handledItemsItem.getValue(),
     ]);
     const enabled = sources.filter((source) => source.enabled);
+    const pagerDutySources = sources.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
     const results = await Promise.all(
-      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id])),
+      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id], pagerDutySources)),
     );
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
@@ -63,9 +65,19 @@ async function runPoll(): Promise<void> {
   }
 }
 
-async function pollSource(source: Source, previous?: SourceState, handled?: Record<string, number>): Promise<PollResult> {
+async function pollSource(
+  source: Source,
+  previous: SourceState | undefined,
+  handled: Record<string, number> | undefined,
+  pagerDutySources: PagerDutySource[],
+): Promise<PollResult> {
   try {
-    const result = withoutHandled(await fetchSource(source), handled);
+    const fetched = withoutHandled(await fetchSource(source), handled);
+    // A failed check must never cost the account its mail or a real alert.
+    const result =
+      source.kind === 'gmail'
+        ? await withoutResolvedPagerDutyAlerts(source, fetched, pagerDutySources).catch(() => fetched)
+        : fetched;
     return {
       source,
       newItems: findNewItems(result.items, previous?.baseline),

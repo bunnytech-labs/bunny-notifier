@@ -11,18 +11,28 @@ const { playSoundOffscreen, startRingingOffscreen, stopRingingOffscreen } = vi.h
   stopRingingOffscreen: vi.fn(),
 }));
 vi.mock('../alerts/offscreen-audio', () => ({ playSoundOffscreen, startRingingOffscreen, stopRingingOffscreen }));
+vi.mock('../gmail/gmail.actions', () => ({ runGmailAction: vi.fn() }));
 
 const gmail = createGmailSource(0);
 const pagerDuty = { ...createPagerDutySource(), apiToken: 'token' };
 
-function serve({ mail, incidents }: { mail: string[]; incidents: ReturnType<typeof incident>[] }) {
+function serve({
+  mail,
+  incidents,
+  statusByNumber = {},
+}: {
+  mail: string[];
+  incidents: ReturnType<typeof incident>[];
+  statusByNumber?: Record<string, string>;
+}) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) =>
-      url.startsWith('https://mail.google.com')
-        ? new Response(gmailFeedXml('me@example.com', mail))
-        : Response.json({ incidents, total: incidents.length }),
-    ),
+    vi.fn(async (url: string) => {
+      if (url.startsWith('https://mail.google.com')) return new Response(gmailFeedXml('me@example.com', mail));
+      const lookup = /\/incidents\/(\d+)$/.exec(url);
+      if (lookup) return Response.json({ incident: incident({ status: statusByNumber[lookup[1]!] as never }) });
+      return Response.json({ incidents, total: incidents.length });
+    }),
   );
 }
 
@@ -109,5 +119,25 @@ describe('pollAll', () => {
     await pollAll();
     expect(stopRingingOffscreen).toHaveBeenCalled();
     expect(startRingingOffscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet for PagerDuty's reminder email once its incident is resolved, but not while it is open", async () => {
+    const reminder = (id: string, number: number) =>
+      gmailEntryXml({
+        id,
+        subject: '[PagerDuty ALERT] You have 1 TRIGGERED Incident (a42c8)',
+        summary: `Incident #${number} Checkout errors`,
+        issued: '2026-12-09T20:35:00Z',
+        from: { name: 'PagerDuty', email: 'no-reply@pagerduty.com' },
+      });
+    serve({ mail: [firstMail], incidents: [] });
+    await pollAll();
+
+    serve({ mail: [reminder('r1', 2160), reminder('r2', 2161), firstMail], incidents: [], statusByNumber: { 2160: 'resolved', 2161: 'triggered' } });
+    await pollAll();
+
+    const listed = (await sourceStatesItem.getValue())[gmail.id]?.items.map((item) => item.id);
+    expect(listed).toEqual(['r2', 'm1']);
+    expect(Object.keys(fakeBrowser.notifications.getAllCreateOptions())).toEqual([`${gmail.id}:r2`]);
   });
 });

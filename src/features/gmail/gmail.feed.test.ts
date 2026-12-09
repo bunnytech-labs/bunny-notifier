@@ -24,6 +24,7 @@ describe('parseGmailFeed', () => {
       id: 'tag:gmail.google.com,2004:1',
       title: 'Quarterly <report>',
       author: 'Jane Doe',
+      authorEmail: 'jane@example.com',
       snippet: "Let's meet & talk",
       url: 'https://mail.google.com/mail/u/1/#inbox/18c1',
       timestamp: '2026-12-09T09:00:00Z',

@@ -12,15 +12,29 @@ ${entries.join('\n')}
 </feed>`;
 }
 
-export function gmailEntryXml({ id, subject, issued, messageId = 'abc123' }: { id: string; subject: string; issued: string; messageId?: string }) {
+export function gmailEntryXml({
+  id,
+  subject,
+  issued,
+  messageId = 'abc123',
+  summary = 'Let&#39;s meet &amp; talk',
+  from = { name: 'Jane Doe', email: 'jane@example.com' },
+}: {
+  id: string;
+  subject: string;
+  issued: string;
+  messageId?: string;
+  summary?: string;
+  from?: { name: string; email: string };
+}) {
   return `<entry>
 <title>${subject}</title>
-<summary>Let&#39;s meet &amp; talk</summary>
+<summary>${summary}</summary>
 <link rel="alternate" href="https://mail.google.com/mail?account_id=me@example.com&amp;message_id=${messageId}&amp;view=conv&amp;extsrc=atom" type="text/html" />
 <modified>${issued}</modified>
 <issued>${issued}</issued>
 <id>${id}</id>
-<author><name>Jane Doe</name><email>jane@example.com</email></author>
+<author><name>${from.name}</name><email>${from.email}</email></author>
 </entry>`;
 }
 

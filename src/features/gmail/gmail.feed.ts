@@ -104,6 +104,7 @@ function toFeedItem(entry: GmailEntry, accountIndex: number): FeedItem {
     id: text(entry.id) || link,
     title: text(entry.title) || '(no subject)',
     author: text(entry.author?.name) || text(entry.author?.email) || 'Unknown sender',
+    authorEmail: text(entry.author?.email) || undefined,
     snippet: text(entry.summary),
     url: gmailThreadUrl(accountIndex, link),
     timestamp: text(entry.issued) || text(entry.modified),

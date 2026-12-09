@@ -72,6 +72,20 @@ export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResu
   };
 }
 
+export type IncidentStatus = PagerDutyIncident['status'];
+
+/** An incident's current status by its number, or undefined when this account has no such incident. */
+export async function fetchIncidentStatus(source: PagerDutySource, incidentNumber: number): Promise<IncidentStatus | undefined> {
+  const response = await fetch(`${API_ORIGINS[source.region]}/incidents/${incidentNumber}`, {
+    cache: 'no-store',
+    headers: authHeaders(source),
+  });
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
+  const { incident } = (await response.json()) as { incident: PagerDutyIncident };
+  return incident.status;
+}
+
 /** Marks the incident resolved in PagerDuty. */
 export async function resolveIncident(source: PagerDutySource, incidentId: string): Promise<void> {
   const from = (await currentUser(source))?.email ?? source.fromEmail?.trim();

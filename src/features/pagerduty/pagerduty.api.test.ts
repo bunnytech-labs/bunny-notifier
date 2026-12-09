@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPagerDutySource } from '../sources/sources.factory';
 import type { PagerDutySource } from '../sources/sources.types';
 import { incident } from '@/test/fixtures';
-import { fetchPagerDuty, incidentToFeedItem, incidentsUrl, resolveIncident } from './pagerduty.api';
+import { fetchIncidentStatus, fetchPagerDuty, incidentToFeedItem, incidentsUrl, resolveIncident } from './pagerduty.api';
 
 
 function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
@@ -146,5 +146,25 @@ describe('resolveIncident', () => {
 
     servePagerDuty(undefined, Response.json({}));
     await expect(resolveIncident(source({ apiToken: 'no-email-key' }), 'PINC1')).rejects.toThrow('Add your PagerDuty email in settings');
+  });
+});
+
+describe('fetchIncidentStatus', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('looks the incident up by its number in the account region', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ incident: incident({ status: 'resolved' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await fetchIncidentStatus(source({ region: 'eu' }), 2160)).toBe('resolved');
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://api.eu.pagerduty.com/incidents/2160');
+  });
+
+  it('answers undefined for an incident this account does not have, and throws on errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })));
+    expect(await fetchIncidentStatus(source(), 9999)).toBeUndefined();
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })));
+    await expect(fetchIncidentStatus(source(), 2160)).rejects.toThrow('PagerDuty');
   });
 });
