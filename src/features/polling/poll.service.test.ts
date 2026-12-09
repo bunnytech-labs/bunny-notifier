@@ -84,6 +84,18 @@ describe('pollAll', () => {
     expect(await fakeBrowser.action.getBadgeText({})).toBe('3');
   });
 
+  it('still notifies when starting the ring fails, so no new item is lost', async () => {
+    serve({ mail: [firstMail], incidents: [] });
+    await pollAll();
+    startRingingOffscreen.mockRejectedValueOnce(new Error('Only a single offscreen document may be created.'));
+
+    serve({ mail: [secondMail, firstMail], incidents: [incident()] });
+    await pollAll();
+
+    expect(Object.keys(fakeBrowser.notifications.getAllCreateOptions()).sort()).toEqual([`${gmail.id}:m2`, `${pagerDuty.id}:PINC1`].sort());
+    expect(playSoundOffscreen).toHaveBeenCalled();
+  });
+
   it('still rings and notifies when storage is full', async () => {
     serve({ mail: [firstMail], incidents: [] });
     await pollAll();
