@@ -38,7 +38,8 @@ export default function App() {
     const accounts = await detectGmailAccounts();
     const watched = new Set(gmailSources(draft).map((source) => source.accountIndex));
     const missing = accounts.filter((account) => !watched.has(account.accountIndex));
-    addSources(missing.map((account) => createGmailSource(account.accountIndex, account.email)));
+    // No name: the card and alerts then show the address the account actually serves on every check.
+    addSources(missing.map((account) => createGmailSource(account.accountIndex)));
     setDetectStatus(detectSummary(accounts.length, missing.length));
   };
 

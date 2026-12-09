@@ -74,7 +74,7 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 **Data usage**, collected or used:
 
 - Personally identifiable information: yes (sender names and email addresses shown in the list; the PagerDuty user's email with *Only incidents assigned to me* or *Done*).
-- Authentication information: yes (the PagerDuty API token the user enters).
+- Authentication information: yes (the PagerDuty API token the user enters; Gmail's action cookie `GMAIL_AT`, read only to send it back to Gmail when changing mail).
 - Personal communications: yes (subjects and snippets of unread email; the text of PagerDuty's reminder emails, to read their incident numbers).
 - All other categories: no.
 

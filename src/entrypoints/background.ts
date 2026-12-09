@@ -57,7 +57,7 @@ async function startPolling(): Promise<void> {
 async function addSignedInGmailAccounts(): Promise<void> {
   const accounts = await detectGmailAccounts();
   const sources = accounts.length
-    ? accounts.map(({ accountIndex, email }) => createGmailSource(accountIndex, email))
+    ? accounts.map(({ accountIndex }) => createGmailSource(accountIndex))
     : [createGmailSource(0)];
   const settings = await settingsItem.getValue();
   await settingsItem.setValue({ ...settings, sources: [...settings.sources, ...sources] });
