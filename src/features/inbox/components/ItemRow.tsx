@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { Archive, LoaderCircle, MailCheck } from 'lucide-react';
+import { Archive, CircleCheck, LoaderCircle, MailCheck } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/ui';
 import { requestQuickAction, requestSilence } from '@/features/messaging';
@@ -12,20 +12,25 @@ const STATUS_DOT: Record<string, string> = {
   acknowledged: 'bg-warning',
 };
 
-export function ItemRow({ item, source, onError }: { item: FeedItem; source: Source; onError: (message: string) => void }) {
+const ACTIONS = {
+  archive: { label: 'Archive', Icon: Archive },
+  markRead: { label: 'Mark as read', Icon: MailCheck },
+  resolve: { label: 'Done', Icon: CircleCheck },
+};
+
+export function ItemRow({ item, source }: { item: FeedItem; source: Source }) {
   const [busy, setBusy] = useState(false);
-  const isMail = source.kind === 'gmail';
-  const hasAction = isMail && !!item.threadId;
-  const action = isMail && quickActionOf(source) === 'markRead'
-    ? { label: 'Mark as read', Icon: MailCheck }
-    : { label: 'Archive', Icon: Archive };
+  const [error, setError] = useState<string>();
+  const hasAction = source.kind === 'pagerduty' || !!item.threadId;
+  const action = ACTIONS[source.kind === 'pagerduty' ? 'resolve' : quickActionOf(source)];
 
   const runAction = async () => {
     setBusy(true);
-    const result = await requestQuickAction(source.id, item.id).catch((error: Error) => ({ ok: false, error: error.message }));
+    setError(undefined);
+    const result = await requestQuickAction(source.id, item.id).catch((failure: Error) => ({ ok: false, error: failure.message }));
     if (!result.ok) {
       setBusy(false);
-      onError(result.error ?? `Could not ${action.label.toLowerCase()} this email`);
+      setError(result.error ?? `Could not ${action.label.toLowerCase()} this item`);
     }
   };
 
@@ -47,15 +52,21 @@ export function ItemRow({ item, source, onError }: { item: FeedItem; source: Sou
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-fg">{isMail ? item.author : item.title}</span>
+            <span className="truncate text-sm font-medium text-fg">{item.author}</span>
             <span className={clsx('ml-auto shrink-0 text-[13px] text-fg-subtle tabular-nums', hasAction && 'group-hover:invisible')}>
               {formatAge(item.timestamp)}
             </span>
           </span>
-          <span className="block truncate text-sm text-fg-muted">{isMail ? item.title : item.author}</span>
+          <span className="block truncate text-sm text-fg-muted">{item.title}</span>
           {item.snippet && <span className="mt-px block truncate text-[13px] text-fg-subtle">{item.snippet}</span>}
         </span>
       </button>
+
+      {error && (
+        <p role="alert" className="mx-3 mb-2 ml-8 rounded-md border border-danger/25 bg-danger/10 px-2.5 py-1.5 text-[13px] text-fg">
+          {error}
+        </p>
+      )}
 
       {hasAction && (
         <div className="absolute top-2 right-2.5 hidden rounded-md border border-line-strong bg-raised shadow-lg group-hover:flex">

@@ -60,7 +60,7 @@ export function SourceSection({
       {state?.error ? (
         <ErrorNotice source={source} state={state} />
       ) : (
-        expanded && <SectionBody source={source} state={state} onError={onError} />
+        expanded && <SectionBody source={source} state={state} />
       )}
 
       {expanded && hiddenCount > 0 && (
@@ -76,15 +76,7 @@ export function SourceSection({
   );
 }
 
-function SectionBody({
-  source,
-  state,
-  onError,
-}: {
-  source: Source;
-  state?: SourceState;
-  onError: (message: string) => void;
-}) {
+function SectionBody({ source, state }: { source: Source; state?: SourceState }) {
   if (!state) {
     return (
       <p className="flex items-center gap-2 px-10 pb-3 text-[13px] text-fg-subtle">
@@ -97,7 +89,7 @@ function SectionBody({
   return (
     <ul className="pb-1.5">
       {state.items.map((item) => (
-        <ItemRow key={item.id} item={item} source={source} onError={onError} />
+        <ItemRow key={item.id} item={item} source={source} />
       ))}
     </ul>
   );

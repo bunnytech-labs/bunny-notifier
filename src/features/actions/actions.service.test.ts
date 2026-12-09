@@ -1,14 +1,21 @@
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gmailEntryXml, gmailFeedXml } from '@/test/fixtures';
-import { createGmailSource } from '../sources/sources.factory';
+import { createGmailSource, createPagerDutySource } from '../sources/sources.factory';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import type { FeedItem } from '../sources/sources.types';
 import { markAllRead, runQuickAction } from './actions.service';
 import { handledItemsItem, withoutHandled } from './handled.storage';
 
-const runGmailAction = vi.hoisted(() => vi.fn());
+const { runGmailAction, resolveIncident, startRingingOffscreen, stopRingingOffscreen } = vi.hoisted(() => ({
+  runGmailAction: vi.fn(),
+  resolveIncident: vi.fn(),
+  startRingingOffscreen: vi.fn(),
+  stopRingingOffscreen: vi.fn(),
+}));
 vi.mock('../gmail/gmail.actions', () => ({ runGmailAction }));
+vi.mock('../pagerduty/pagerduty.api', () => ({ resolveIncident }));
+vi.mock('../alerts/offscreen-audio', () => ({ startRingingOffscreen, stopRingingOffscreen }));
 
 const item = (id: string, threadId = `${id}-hex`): FeedItem => ({
   id,
@@ -99,5 +106,43 @@ describe('withoutHandled', () => {
 
     expect(visible.items.map((entry) => entry.id)).toEqual(['b', 'c']);
     expect(visible.count).toBe(29);
+  });
+});
+
+describe('Done on an incident', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+    resolveIncident.mockReset();
+    stopRingingOffscreen.mockReset();
+  });
+
+  async function setUpIncident() {
+    const source = { ...createPagerDutySource(), apiToken: 'token' };
+    const triggered = { ...item('P1'), threadId: undefined, urgent: true, status: 'triggered' };
+    await settingsItem.setValue({ pollMinutes: 1, sources: [source] });
+    await sourceStatesItem.setValue({ [source.id]: { items: [triggered, { ...item('P2'), threadId: undefined }], count: 2 } });
+    return source;
+  }
+
+  it('resolves it in PagerDuty, hides it and stops the ring when nothing else is triggered', async () => {
+    const source = await setUpIncident();
+
+    expect(await runQuickAction(source.id, 'P1')).toEqual({ ok: true });
+
+    expect(resolveIncident).toHaveBeenCalledWith(expect.objectContaining({ id: source.id }), 'P1');
+    expect((await sourceStatesItem.getValue())[source.id]?.items.map((entry) => entry.id)).toEqual(['P2']);
+    expect(Object.keys((await handledItemsItem.getValue())[source.id] ?? {})).toEqual(['P1']);
+    expect(stopRingingOffscreen).toHaveBeenCalled();
+  });
+
+  it('keeps the incident and passes on why PagerDuty refused', async () => {
+    const source = await setUpIncident();
+    resolveIncident.mockRejectedValueOnce(new Error("This PagerDuty token can't resolve incidents: use a token with write access"));
+
+    expect(await runQuickAction(source.id, 'P1')).toEqual({
+      ok: false,
+      error: "This PagerDuty token can't resolve incidents: use a token with write access",
+    });
+    expect((await sourceStatesItem.getValue())[source.id]?.items).toHaveLength(2);
   });
 });

@@ -1,6 +1,8 @@
 import { updateBadge } from '../badge/badge.service';
 import { fetchGmailFeed } from '../gmail/gmail.feed';
 import { runGmailAction } from '../gmail/gmail.actions';
+import { resolveIncident } from '../pagerduty/pagerduty.api';
+import { syncRinging } from '../ringing/ringing.service';
 import type { BackgroundResponse } from '../messaging';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import { quickActionOf, type GmailSource } from '../sources/sources.types';
@@ -8,16 +10,23 @@ import { handledItemsItem, rememberHandled } from './handled.storage';
 
 const MAX_MARK_ALL_ROUNDS = 10;
 
-/** Runs the account's row action (archive or mark as read) on one email. */
+/** Runs a row's action: archive or mark as read for an email, Done (resolve) for an incident. */
 export async function runQuickAction(sourceId: string, itemId: string): Promise<BackgroundResponse> {
-  const source = await findGmailSource(sourceId);
+  const { sources } = await settingsItem.getValue();
+  const source = sources.find((candidate) => candidate.id === sourceId);
   const item = (await sourceStatesItem.getValue())[sourceId]?.items.find((candidate) => candidate.id === itemId);
-  if (!source || !item?.threadId) return { ok: false, error: 'This item cannot be changed from here' };
+  if (!source || !item) return { ok: false, error: 'This item is no longer in the list' };
 
   return reportFailure(async () => {
-    if (quickActionOf(source) === 'archive') await runGmailAction(source.accountIndex, 'archive', [item.threadId!]);
-    await runGmailAction(source.accountIndex, 'markRead', [item.threadId!]);
+    if (source.kind === 'pagerduty') {
+      await resolveIncident(source, item.id);
+    } else {
+      if (!item.threadId) throw new Error('This email cannot be changed from here');
+      if (quickActionOf(source) === 'archive') await runGmailAction(source.accountIndex, 'archive', [item.threadId]);
+      await runGmailAction(source.accountIndex, 'markRead', [item.threadId]);
+    }
     await hideItems(sourceId, [itemId]);
+    if (source.kind === 'pagerduty') await syncRinging();
   });
 }
 

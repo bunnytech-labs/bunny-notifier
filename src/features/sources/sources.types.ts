@@ -49,6 +49,8 @@ export interface PagerDutySource extends SourceBase {
   includeAcknowledged: boolean;
   /** Repeat the sound while an incident is triggered; on when unset. */
   ringUntilHandled?: boolean;
+  /** Sent as PagerDuty's From header to resolve incidents with an account API key. */
+  fromEmail?: string;
 }
 
 export function ringsUntilHandled(source: PagerDutySource): boolean {

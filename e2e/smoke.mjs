@@ -72,10 +72,18 @@ await context.addCookies([0, 1].map((index) => ({
   name: 'GMAIL_AT', value: `at-${index}`, domain: 'mail.google.com', path: `/mail/u/${index}/`, secure: true,
 })));
 await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/$/, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Gmail</h1>' }));
+const resolved = [];
 await context.route('https://api.pagerduty.com/incidents**', (route) => {
-  pagerDutyAuth = route.request().headers()['authorization'];
-  route.fulfill({ json: { incidents, total: incidents.length } });
+  const request = route.request();
+  if (request.method() === 'PUT') {
+    resolved.push({ path: new URL(request.url()).pathname, from: request.headers()['from'], status: request.postDataJSON().incident.status });
+    return route.fulfill({ json: { incident: { id: 'P2', status: 'resolved' } } });
+  }
+  pagerDutyAuth = request.headers()['authorization'];
+  return route.fulfill({ json: { incidents, total: incidents.length } });
 });
+await context.route('https://api.pagerduty.com/users/me', (route) =>
+  route.fulfill({ json: { user: { id: 'PU1', email: 'oncall@example.com', name: 'On Call' } } }));
 
 let [worker] = context.serviceWorkers();
 worker ??= await context.waitForEvent('serviceworker');
@@ -242,6 +250,16 @@ check('mark all as read marks the account read',
   JSON.stringify(gmailActions.map((request) => [request.account, request.operations])));
 check('mark all as read lowers the badge', (await sw(() => chrome.action.getBadgeText({}))) === '3');
 
+// Done on an incident resolves it in PagerDuty, as the token's owner, and drops it from the list.
+await popup.getByText('Checkout error rate above 5%', { exact: true }).hover();
+await popup.getByRole('button', { name: 'Done' }).first().click();
+await popup.getByText('Checkout error rate above 5%', { exact: true }).waitFor({ state: 'detached' });
+check('Done resolves the incident in PagerDuty',
+  JSON.stringify(resolved) === JSON.stringify([{ path: '/incidents/P2', from: 'oncall@example.com', status: 'resolved' }]),
+  JSON.stringify(resolved));
+check('Done lowers the badge and clears the red', (await sw(() => chrome.action.getBadgeText({}))) === '2'
+  && (await sw(() => chrome.action.getBadgeBackgroundColor({}))).join(',') !== '220,38,38,255');
+
 await popup.bringToFront();
 // Here the popup is itself a tab, so it is the current tab; window.close() then removes it.
 const current = await popup.evaluate(async () => {
@@ -281,7 +299,7 @@ await errorPopup.getByText('Lunch on Friday?', { exact: true }).waitFor({ timeou
 check('opened accounts stay open next time', true);
 check('signed-out account shows a sign-in notice', true);
 const badge4 = await sw(() => chrome.action.getBadgeText({}));
-check('badge drops only the failing account', badge4 === '3', `badge "${badge4}"`);
+check('badge drops only the failing account', badge4 === '2', `badge "${badge4}"`);
 await screenshot(errorPopup.locator('#app > div'), 'popup-signed-out.png');
 
 await context.close();

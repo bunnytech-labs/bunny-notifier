@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPagerDutySource } from '../sources/sources.factory';
 import type { PagerDutySource } from '../sources/sources.types';
 import { incident } from '@/test/fixtures';
-import { fetchPagerDuty, incidentToFeedItem, incidentsUrl } from './pagerduty.api';
+import { fetchPagerDuty, incidentToFeedItem, incidentsUrl, resolveIncident } from './pagerduty.api';
 
 
 function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
@@ -100,5 +100,51 @@ describe('incident order', () => {
     ];
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ incidents, total: 3 })));
     expect((await fetchPagerDuty(source())).items.map((item) => item.id)).toEqual(['T1', 'A1', 'A2']);
+  });
+});
+
+describe('resolveIncident', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function servePagerDuty(me: Response | undefined, update: Response) {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+      url.endsWith('/users/me') ? (me ?? new Response('', { status: 400 })) : update);
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('resolves as the token owner with a user token', async () => {
+    const fetchMock = servePagerDuty(
+      Response.json({ user: { id: 'PU1', email: 'owner@example.com', name: 'Owner' } }),
+      Response.json({ incident: { id: 'PINC1' } }),
+    );
+
+    await resolveIncident(source({ apiToken: 'resolve-user-token' }), 'PINC1');
+
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe('https://api.pagerduty.com/incidents/PINC1');
+    expect(init?.method).toBe('PUT');
+    expect(init?.headers).toMatchObject({ From: 'owner@example.com', 'Content-Type': 'application/json' });
+    expect(JSON.parse(init?.body as string)).toEqual({ incident: { type: 'incident_reference', status: 'resolved' } });
+  });
+
+  it('uses the email from settings with an account key, in the account region', async () => {
+    const fetchMock = servePagerDuty(undefined, Response.json({ incident: { id: 'PINC1' } }));
+
+    await resolveIncident(source({ apiToken: 'resolve-account-key', region: 'eu', fromEmail: 'me@example.com' }), 'PINC1');
+
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe('https://api.eu.pagerduty.com/incidents/PINC1');
+    expect(init?.headers).toMatchObject({ From: 'me@example.com' });
+  });
+
+  it('explains a read-only token and a missing email', async () => {
+    servePagerDuty(undefined, new Response('', { status: 403 }));
+    await expect(resolveIncident(source({ apiToken: 'read-only-key', fromEmail: 'me@example.com' }), 'PINC1')).rejects.toThrow(
+      "This PagerDuty token can't resolve incidents: use a token with write access",
+    );
+
+    servePagerDuty(undefined, Response.json({}));
+    await expect(resolveIncident(source({ apiToken: 'no-email-key' }), 'PINC1')).rejects.toThrow('Add your PagerDuty email in settings');
   });
 });

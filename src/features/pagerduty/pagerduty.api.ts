@@ -5,6 +5,8 @@ const API_ORIGINS: Record<PagerDutyRegion, string> = {
   eu: 'https://api.eu.pagerduty.com',
 };
 const DEFAULT_HOME_URL = 'https://app.pagerduty.com/incidents';
+export const READ_ONLY_TOKEN = "This PagerDuty token can't resolve incidents: use a token with write access";
+const NEEDS_FROM_EMAIL = 'Add your PagerDuty email in settings to resolve incidents with an account API key';
 
 export interface PagerDutyIncident {
   id: string;
@@ -70,7 +72,30 @@ export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResu
   };
 }
 
+/** Marks the incident resolved in PagerDuty. */
+export async function resolveIncident(source: PagerDutySource, incidentId: string): Promise<void> {
+  const from = (await currentUser(source))?.email ?? source.fromEmail?.trim();
+  if (!from) throw new Error(NEEDS_FROM_EMAIL);
+
+  const response = await fetch(`${API_ORIGINS[source.region]}/incidents/${encodeURIComponent(incidentId)}`, {
+    method: 'PUT',
+    cache: 'no-store',
+    headers: { ...authHeaders(source), 'Content-Type': 'application/json', From: from },
+    body: JSON.stringify({ incident: { type: 'incident_reference', status: 'resolved' } }),
+  });
+  if (response.status === 401) throw new Error('PagerDuty rejected the API token');
+  if (response.status === 403) throw new Error(READ_ONLY_TOKEN);
+  if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
+}
+
 async function fetchCurrentUser(source: PagerDutySource): Promise<PagerDutyUser> {
+  const user = await currentUser(source);
+  if (!user) throw new Error('"Only my incidents" needs a personal (user) API token, not an account token');
+  return user;
+}
+
+/** The token's owner; only user tokens have one, account keys answer with an error. */
+async function currentUser(source: PagerDutySource): Promise<PagerDutyUser | undefined> {
   const cached = currentUserByToken.get(source.apiToken);
   if (cached) return cached;
 
@@ -79,18 +104,19 @@ async function fetchCurrentUser(source: PagerDutySource): Promise<PagerDutyUser>
     currentUserByToken.set(source.apiToken, user);
     return user;
   } catch {
-    throw new Error('"Only my incidents" needs a personal (user) API token, not an account token');
+    return undefined;
   }
 }
 
+function authHeaders(source: PagerDutySource): Record<string, string> {
+  return {
+    Authorization: `Token token=${source.apiToken.trim()}`,
+    Accept: 'application/vnd.pagerduty+json;version=2',
+  };
+}
+
 async function pagerDutyGet<T>(source: PagerDutySource, url: string): Promise<T> {
-  const response = await fetch(url, {
-    cache: 'no-store',
-    headers: {
-      Authorization: `Token token=${source.apiToken.trim()}`,
-      Accept: 'application/vnd.pagerduty+json;version=2',
-    },
-  });
+  const response = await fetch(url, { cache: 'no-store', headers: authHeaders(source) });
   if (response.status === 401) throw new Error('PagerDuty rejected the API token');
   if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
   return response.json() as Promise<T>;

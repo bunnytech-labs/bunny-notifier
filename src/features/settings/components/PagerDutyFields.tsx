@@ -35,6 +35,16 @@ export function PagerDutyFields({
           onChange={(event) => update({ apiToken: event.target.value.trim() })}
         />
       </SettingRow>
+      <SettingRow label="Your PagerDuty email" hint="Used to mark incidents Done with an account API key; user tokens don't need it.">
+        <TextInput
+          type="email"
+          aria-label="Your PagerDuty email"
+          className="w-60"
+          value={source.fromEmail ?? ''}
+          placeholder="you@company.com"
+          onChange={(event) => update({ fromEmail: event.target.value.trim() })}
+        />
+      </SettingRow>
       <SettingRow label="Region">
         <Select aria-label="Region" value={source.region} onChange={(event) => update({ region: event.target.value as PagerDutyRegion })}>
           <option value="us">US</option>
