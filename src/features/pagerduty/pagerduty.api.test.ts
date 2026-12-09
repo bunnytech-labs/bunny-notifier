@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPagerDutySource } from '../sources/sources.factory';
 import type { PagerDutySource } from '../sources/sources.types';
 import { incident } from '@/test/fixtures';
-import { fetchIncident, fetchPagerDuty, incidentToFeedItem, incidentsHomeUrl, incidentsUrl, resolveIncident } from './pagerduty.api';
+import { fetchIncident, fetchPagerDuty, type PagerDutyIncident, incidentToFeedItem, incidentsHomeUrl, incidentsUrl, resolveIncident } from './pagerduty.api';
 
 
 function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
@@ -12,21 +12,36 @@ function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
 const queryOf = (url: string) => new URL(url).searchParams;
 
 describe('incidentsUrl', () => {
-  it('asks for open incidents across all dates', () => {
-    const query = queryOf(incidentsUrl(source()));
-    expect(query.getAll('statuses[]')).toEqual(['triggered', 'acknowledged']);
+  it('asks for one status of incident across all dates, one page at a time', () => {
+    const query = queryOf(incidentsUrl(source(), 'triggered', undefined, 200));
+    expect(query.getAll('statuses[]')).toEqual(['triggered']);
     expect(query.get('date_range')).toBe('all');
+    expect(query.get('offset')).toBe('200');
     expect(query.getAll('urgencies[]')).toEqual([]);
   });
 
   it('applies the filters and region', () => {
-    const url = incidentsUrl(source({ region: 'eu', includeAcknowledged: false, onlyHighUrgency: true }), 'PUSER1');
+    const url = incidentsUrl(source({ region: 'eu', onlyHighUrgency: true }), 'acknowledged', 'PUSER1');
     expect(url.startsWith('https://api.eu.pagerduty.com/incidents?')).toBe(true);
-    expect(queryOf(url).getAll('statuses[]')).toEqual(['triggered']);
+    expect(queryOf(url).getAll('statuses[]')).toEqual(['acknowledged']);
     expect(queryOf(url).getAll('urgencies[]')).toEqual(['high']);
     expect(queryOf(url).getAll('user_ids[]')).toEqual(['PUSER1']);
   });
 });
+
+/** A fake incident list that applies PagerDuty's statuses[], limit and offset, newest first as given. */
+function serveIncidents(all: PagerDutyIncident[], me?: { id: string; email: string; name: string }) {
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.endsWith('/users/me')) return Response.json({ user: me });
+    const query = queryOf(url);
+    const matching = all.filter((incident) => query.getAll('statuses[]').includes(incident.status));
+    const offset = Number(query.get('offset') ?? 0);
+    const limit = Number(query.get('limit'));
+    return Response.json({ incidents: matching.slice(offset, offset + limit), total: matching.length, more: offset + limit < matching.length });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
 
 describe('incidentToFeedItem', () => {
   it('marks triggered incidents as urgent', () => {
@@ -48,28 +63,23 @@ describe('fetchPagerDuty', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('authenticates with the token and returns the open incidents', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(Response.json({ incidents: [incident()], total: 7 }));
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = serveIncidents([incident(), incident({ id: 'A1', status: 'acknowledged' })]);
 
     const result = await fetchPagerDuty(source());
 
     const [, init] = fetchMock.mock.calls[0]!;
-    expect(init.headers).toEqual({
+    expect(init?.headers).toEqual({
       Authorization: 'Token token=secret-token',
       Accept: 'application/vnd.pagerduty+json;version=2',
     });
-    expect(result.count).toBe(7);
+    expect(init?.redirect).toBe('error');
+    expect(result.count).toBe(2);
     expect(result.homeUrl).toBe('https://acme.pagerduty.com/incidents');
     expect(result.items[0]?.title).toBe('Database CPU at 95%');
   });
 
   it('filters to the token owner for "only mine"', async () => {
-    const fetchMock = vi.fn(async (url: string) =>
-      url.endsWith('/users/me')
-        ? Response.json({ user: { id: 'PUSER1', email: 'oncall@example.com', name: 'On Call' } })
-        : Response.json({ incidents: [], total: 0 }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = serveIncidents([], { id: 'PUSER1', email: 'oncall@example.com', name: 'On Call' });
 
     const result = await fetchPagerDuty(source({ apiToken: 'user-token', onlyMine: true }));
 
@@ -81,10 +91,10 @@ describe('fetchPagerDuty', () => {
   it('explains token problems', async () => {
     await expect(fetchPagerDuty(source({ apiToken: ' ' }))).rejects.toThrow('Add a PagerDuty API token');
 
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
     await expect(fetchPagerDuty(source())).rejects.toThrow('PagerDuty rejected the API token');
 
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { message: 'Rate limited' } }, { status: 429 })));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: { message: 'Rate limited' } }, { status: 429 })));
     await expect(fetchPagerDuty(source())).rejects.toThrow('PagerDuty: Rate limited');
   });
 });
@@ -93,13 +103,23 @@ describe('incident order', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('lists triggered incidents before acknowledged ones', async () => {
-    const incidents = [
+    serveIncidents([
       incident({ id: 'A1', status: 'acknowledged' }),
       incident({ id: 'T1', status: 'triggered' }),
       incident({ id: 'A2', status: 'acknowledged' }),
-    ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ incidents, total: 3 })));
+    ]);
     expect((await fetchPagerDuty(source())).items.map((item) => item.id)).toEqual(['T1', 'A1', 'A2']);
+  });
+
+  it('never lets newer acknowledged incidents crowd out an older triggered one', async () => {
+    const acknowledged = Array.from({ length: 150 }, (_, index) => incident({ id: `A${index}`, status: 'acknowledged' }));
+    const triggered = Array.from({ length: 150 }, (_, index) => incident({ id: `T${index}`, status: 'triggered' }));
+    serveIncidents([...acknowledged, ...triggered]);
+
+    const result = await fetchPagerDuty(source());
+
+    expect(result.items.filter((item) => item.urgent)).toHaveLength(150);
+    expect(result.count).toBe(300);
   });
 });
 

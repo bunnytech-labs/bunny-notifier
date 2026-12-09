@@ -44,10 +44,9 @@ export async function withoutResolvedPagerDutyAlerts(
   const alerts = result.items.filter(isPagerDutyAlertEmail);
   if (alerts.length === 0 || pagerDutySources.length === 0) return result;
 
-  const resolved: FeedItem[] = [];
-  for (const email of alerts) {
-    if (await allIncidentsResolved(email, source, pagerDutySources, budget)) resolved.push(email);
-  }
+  // Side by side, so a handful of reminders can't hold up the check, and with it every source's alerts.
+  const verdicts = await Promise.all(alerts.map((email) => allIncidentsResolved(email, source, pagerDutySources, budget)));
+  const resolved = alerts.filter((_, index) => verdicts[index]);
   if (resolved.length === 0) return result;
 
   const now = Date.now();

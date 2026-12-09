@@ -24,7 +24,12 @@ export interface PagerDutyIncident {
 interface IncidentsResponse {
   incidents: PagerDutyIncident[];
   total: number | null;
+  more?: boolean;
 }
+
+const PAGE_SIZE = 100;
+/** Triggered incidents are read page by page, so newer acknowledged ones can never crowd one out. */
+const MAX_TRIGGERED_PAGES = 10;
 
 interface PagerDutyUser {
   id: string;
@@ -34,10 +39,15 @@ interface PagerDutyUser {
 
 const currentUserByToken = new Map<string, PagerDutyUser>();
 
-export function incidentsUrl(source: PagerDutySource, userId?: string): string {
-  const params = new URLSearchParams({ limit: '100', total: 'true', date_range: 'all', sort_by: 'created_at:desc' });
-  params.append('statuses[]', 'triggered');
-  if (source.includeAcknowledged) params.append('statuses[]', 'acknowledged');
+export function incidentsUrl(source: PagerDutySource, status: IncidentStatus, userId?: string, offset = 0): string {
+  const params = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+    total: 'true',
+    date_range: 'all',
+    sort_by: 'created_at:desc',
+  });
+  params.append('statuses[]', status);
   if (source.onlyHighUrgency) params.append('urgencies[]', 'high');
   if (userId) params.append('user_ids[]', userId);
   return `${API_ORIGINS[source.region]}/incidents?${params}`;
@@ -66,13 +76,36 @@ export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResu
   if (!source.apiToken.trim()) throw new Error('Add a PagerDuty API token in settings');
 
   const user = source.onlyMine ? await fetchCurrentUser(source) : undefined;
-  const response = await pagerDutyGet<IncidentsResponse>(source, incidentsUrl(source, user?.id));
+  const [triggered, acknowledged] = await Promise.all([
+    triggeredIncidents(source, user?.id),
+    source.includeAcknowledged
+      ? pagerDutyGet<IncidentsResponse>(source, incidentsUrl(source, 'acknowledged', user?.id))
+      : { incidents: [], total: 0 },
+  ]);
+  const incidents = uniqueById([...triggered.incidents, ...acknowledged.incidents]);
   return {
-    items: response.incidents.map(incidentToFeedItem).sort((a, b) => Number(b.urgent) - Number(a.urgent)),
-    count: response.total ?? response.incidents.length,
-    homeUrl: incidentsHomeUrl(response.incidents),
+    items: incidents.map(incidentToFeedItem),
+    count: (triggered.total ?? triggered.incidents.length) + (acknowledged.total ?? acknowledged.incidents.length),
+    homeUrl: incidentsHomeUrl(incidents),
     accountLabel: user?.email,
   };
+}
+
+/** Every triggered incident, up to ten pages, asked on its own and listed first. */
+async function triggeredIncidents(source: PagerDutySource, userId?: string): Promise<IncidentsResponse> {
+  const incidents: PagerDutyIncident[] = [];
+  let total: number | null = null;
+  for (let page = 0; page < MAX_TRIGGERED_PAGES; page++) {
+    const response = await pagerDutyGet<IncidentsResponse>(source, incidentsUrl(source, 'triggered', userId, page * PAGE_SIZE));
+    incidents.push(...response.incidents);
+    total = response.total;
+    if (!response.more || response.incidents.length === 0) break;
+  }
+  return { incidents, total };
+}
+
+function uniqueById(incidents: PagerDutyIncident[]): PagerDutyIncident[] {
+  return [...new Map(incidents.map((incident) => [incident.id, incident])).values()];
 }
 
 export type IncidentStatus = PagerDutyIncident['status'];

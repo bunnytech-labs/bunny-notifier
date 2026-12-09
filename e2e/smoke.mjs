@@ -105,7 +105,9 @@ await context.route('https://api.pagerduty.com/incidents**', (route) => {
     return route.fulfill({ json: { incident: { id: 'P2', status: 'resolved' } } });
   }
   pagerDutyAuth = request.headers()['authorization'];
-  return route.fulfill({ json: { incidents, total: incidents.length } });
+  const statuses = new URL(request.url()).searchParams.getAll('statuses[]');
+  const matching = incidents.filter((each) => statuses.includes(each.status));
+  return route.fulfill({ json: { incidents: matching, total: matching.length } });
 });
 await context.route('https://api.pagerduty.com/users/me', (route) =>
   route.fulfill({ json: { user: { id: 'PU1', email: 'oncall@example.com', name: 'On Call' } } }));

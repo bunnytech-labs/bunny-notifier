@@ -34,7 +34,9 @@ function serve({
       if (url.startsWith('https://mail.google.com')) return new Response(gmailFeedXml('me@example.com', mail));
       const lookup = /\/incidents\/(\d+)$/.exec(url);
       if (lookup) return Response.json({ incident: incident({ status: statusByNumber[lookup[1]!] as never, title: 'Checkout errors' }) });
-      return Response.json({ incidents, total: incidents.length });
+      const statuses = new URL(url).searchParams.getAll('statuses[]');
+      const matching = incidents.filter((each) => statuses.includes(each.status));
+      return Response.json({ incidents: matching, total: matching.length });
     }),
   );
 }
@@ -86,7 +88,9 @@ describe('pollAll', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) =>
-        url.startsWith('https://mail.google.com') ? new Response('', { status: 401 }) : Response.json({ incidents: [incident()], total: 1 }),
+        url.startsWith('https://mail.google.com')
+          ? new Response('', { status: 401 })
+          : Response.json(url.includes('triggered') ? { incidents: [incident()], total: 1 } : { incidents: [], total: 0 }),
       ),
     );
 
