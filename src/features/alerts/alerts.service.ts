@@ -2,18 +2,25 @@ import { browser, type Browser } from 'wxt/browser';
 import { storage } from '#imports';
 import { sourceDisplayName } from '../sources/sources.factory';
 import { silenceIncidents } from '../ringing/ringing.service';
-import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { settingsItem } from '../sources/sources.storage';
 import { ringsUntilHandled, type FeedItem, type Source, type SourceState } from '../sources/sources.types';
 import { openTabNextToCurrent } from '../../utils/open-tab';
-import { isSafeUrl } from '../../utils/safe-url';
+import { isAllowedUrl } from '../../utils/safe-url';
 import { playSoundOffscreen } from './offscreen-audio';
 
 const MAX_SINGLE_NOTIFICATIONS = 3;
 
-/** Notification id → page to open when it is clicked; session storage survives worker restarts. */
-const notificationUrlsItem = storage.defineItem<Record<string, string>>('session:notificationUrls', {
+/** What a notification announced: the page its click opens and the items it named. */
+interface ShownNotification {
+  url?: string;
+  itemIds: string[];
+}
+
+/** Notification id → what it announced; session storage survives worker restarts. */
+const shownNotificationsItem = storage.defineItem<Record<string, ShownNotification>>('session:shownNotifications', {
   fallback: {},
 });
+let pendingUpdate = Promise.resolve();
 
 export async function alertNewItems(source: Source, state: SourceState, newItems: FeedItem[]): Promise<void> {
   if (newItems.length === 0) return;
@@ -34,7 +41,6 @@ function ringsForItems(source: Source, items: FeedItem[]): boolean {
   return source.kind === 'pagerduty' && ringsUntilHandled(source) && items.some((item) => item.urgent);
 }
 
-
 async function showNotifications(source: Source, state: SourceState, newItems: FeedItem[]): Promise<void> {
   const context = sourceDisplayName(source, state);
   const notifications =
@@ -42,17 +48,19 @@ async function showNotifications(source: Source, state: SourceState, newItems: F
       ? [summaryNotification(source, state, newItems, context)]
       : newItems.map((item) => itemNotification(source, item, context));
 
-  await Promise.all(
-    notifications.map(async ({ id, url, options }) => {
-      await browser.notifications.create(id, options);
-      await rememberNotification(id, url);
-    }),
-  );
+  await updateShownNotifications((shown) => ({
+    ...shown,
+    ...Object.fromEntries(
+      notifications.map(({ id, url, itemIds }) => [id, { url: isAllowedUrl(url) ? url : undefined, itemIds }]),
+    ),
+  }));
+  await Promise.all(notifications.map(({ id, options }) => browser.notifications.create(id, options)));
 }
 
 interface PendingNotification {
   id: string;
   url?: string;
+  itemIds: string[];
   options: Browser.notifications.NotificationCreateOptions;
 }
 
@@ -61,6 +69,7 @@ function itemNotification(source: Source, item: FeedItem, context: string): Pend
   return {
     id: `${source.id}:${item.id}`,
     url: item.url,
+    itemIds: [item.id],
     options: {
       ...baseOptions(source, item.urgent),
       ...(ringsForItems(source, [item]) ? { buttons: [{ title: 'Silence' }] } : {}),
@@ -76,6 +85,7 @@ function summaryNotification(source: Source, state: SourceState, items: FeedItem
   return {
     id: `${source.id}:summary:${Date.now()}`,
     url: state.homeUrl,
+    itemIds: items.map((item) => item.id),
     options: {
       ...baseOptions(source, items.some((item) => item.urgent)),
       ...(ringsForItems(source, items) ? { buttons: [{ title: 'Silence' }] } : {}),
@@ -96,14 +106,16 @@ function baseOptions(source: Source, urgent: boolean) {
   };
 }
 
-async function rememberNotification(id: string, url: string | undefined): Promise<void> {
-  if (!isSafeUrl(url)) return;
-  const urls = await notificationUrlsItem.getValue();
-  await notificationUrlsItem.setValue({ ...urls, [id]: url });
+/** Notifications of several sources are shown at once, so their records are written one after another. */
+function updateShownNotifications(change: (shown: Record<string, ShownNotification>) => Record<string, ShownNotification>) {
+  pendingUpdate = pendingUpdate
+    .then(async () => shownNotificationsItem.setValue(change(await shownNotificationsItem.getValue())))
+    .catch((error) => console.error('Could not remember a notification', error));
+  return pendingUpdate;
 }
 
 async function openNotification(id: string): Promise<void> {
-  const url = (await notificationUrlsItem.getValue())[id];
+  const url = (await shownNotificationsItem.getValue())[id]?.url;
   await silenceFromNotification(id);
   await openTabNextToCurrent(url);
   await browser.notifications.clear(id);
@@ -111,20 +123,18 @@ async function openNotification(id: string): Promise<void> {
 }
 
 async function forgetNotification(id: string): Promise<void> {
-  const { [id]: _removed, ...rest } = await notificationUrlsItem.getValue();
-  await notificationUrlsItem.setValue(rest);
+  await updateShownNotifications(({ [id]: _removed, ...rest }) => rest);
 }
 
-/** Notification ids are `<source id>:<item id>` or `<source id>:summary:<time>`; only incidents ring. */
+/**
+ * Silences exactly the incidents the notification announced, never ones that triggered after it was
+ * shown. Notification ids are `<source id>:<item id>` or `<source id>:summary:<time>`; only incidents ring.
+ */
 async function silenceFromNotification(notificationId: string): Promise<void> {
-  const split = notificationId.indexOf(':');
-  const sourceId = notificationId.slice(0, split);
-  const itemId = notificationId.slice(split + 1);
+  const sourceId = notificationId.slice(0, notificationId.indexOf(':'));
   const { sources } = await settingsItem.getValue();
   if (sources.find((source) => source.id === sourceId)?.kind !== 'pagerduty') return;
 
-  const itemIds = itemId.startsWith('summary:')
-    ? ((await sourceStatesItem.getValue())[sourceId]?.items.filter((item) => item.urgent).map((item) => item.id) ?? [])
-    : [itemId];
-  await silenceIncidents({ sourceId, itemIds });
+  const itemIds = (await shownNotificationsItem.getValue())[notificationId]?.itemIds ?? [];
+  if (itemIds.length > 0) await silenceIncidents([{ sourceId, itemIds }]);
 }

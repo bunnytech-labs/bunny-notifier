@@ -28,9 +28,12 @@ function serve({
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
+      // Gmail's print view of a reminder: its thread id is the incident number it names.
+      const printView = /view=pt&.*&msg=(\d+)$/.exec(url);
+      if (printView) return new Response(`<table class="message"><tr><td>Incident #${printView[1]} Checkout errors</td></tr></table>`);
       if (url.startsWith('https://mail.google.com')) return new Response(gmailFeedXml('me@example.com', mail));
       const lookup = /\/incidents\/(\d+)$/.exec(url);
-      if (lookup) return Response.json({ incident: incident({ status: statusByNumber[lookup[1]!] as never }) });
+      if (lookup) return Response.json({ incident: incident({ status: statusByNumber[lookup[1]!] as never, title: 'Checkout errors' }) });
       return Response.json({ incidents, total: incidents.length });
     }),
   );
@@ -125,6 +128,7 @@ describe('pollAll', () => {
     const reminder = (id: string, number: number) =>
       gmailEntryXml({
         id,
+        messageId: String(number),
         subject: '[PagerDuty ALERT] You have 1 TRIGGERED Incident (a42c8)',
         summary: `Incident #${number} Checkout errors`,
         issued: '2026-12-09T20:35:00Z',

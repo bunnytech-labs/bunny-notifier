@@ -5,7 +5,7 @@ import { POLL_ALARM, pollAll, schedulePolling } from '@/features/polling';
 import { silenceIncidents } from '@/features/ringing';
 import { createGmailSource, settingsItem } from '@/features/sources';
 import { markAllRead, runQuickAction } from '@/features/actions';
-import { isBackgroundRequest, type BackgroundRequest, type BackgroundResponse } from '@/features/messaging';
+import { isBackgroundRequest, isFromOwnPage, type BackgroundRequest, type BackgroundResponse } from '@/features/messaging';
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(({ reason }) => {
@@ -19,9 +19,11 @@ export default defineBackground(() => {
   registerNotificationHandlers();
   cancelGmailPasswordPrompts();
 
-  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!isBackgroundRequest(message)) return false;
-    handleRequest(message).then(sendResponse);
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (!isFromOwnPage(sender) || !isBackgroundRequest(message)) return false;
+    handleRequest(message)
+      .catch((error: unknown): BackgroundResponse => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+      .then(sendResponse);
     return true;
   });
 
@@ -38,7 +40,7 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
     case 'mark-all-read':
       return markAllRead(request.sourceId);
     case 'silence':
-      await silenceIncidents(request.sourceId && request.itemIds ? { sourceId: request.sourceId, itemIds: request.itemIds } : undefined);
+      await silenceIncidents(request.targets);
       return { ok: true };
   }
 }
@@ -66,7 +68,7 @@ function cancelGmailPasswordPrompts(): void {
   const ownOrigin = new URL(browser.runtime.getURL('/')).origin;
   browser.webRequest.onAuthRequired.addListener(
     (details) => ((details as { initiator?: string }).initiator === ownOrigin ? { cancel: true } : {}),
-    { urls: ['https://mail.google.com/*'] },
+    { urls: ['https://mail.google.com/*'], tabId: -1 },
     ['blocking'],
   );
 }

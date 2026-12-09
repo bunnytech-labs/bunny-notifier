@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPagerDutySource } from '../sources/sources.factory';
 import type { PagerDutySource } from '../sources/sources.types';
 import { incident } from '@/test/fixtures';
-import { fetchIncidentStatus, fetchPagerDuty, incidentToFeedItem, incidentsUrl, resolveIncident } from './pagerduty.api';
+import { fetchIncident, fetchPagerDuty, incidentToFeedItem, incidentsHomeUrl, incidentsUrl, resolveIncident } from './pagerduty.api';
 
 
 function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
@@ -149,22 +149,32 @@ describe('resolveIncident', () => {
   });
 });
 
-describe('fetchIncidentStatus', () => {
+describe('fetchIncident', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('looks the incident up by its number in the account region', async () => {
+  it('looks the incident up by its number in the account region, with the token never following a redirect', async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ incident: incident({ status: 'resolved' }) }));
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await fetchIncidentStatus(source({ region: 'eu' }), 2160)).toBe('resolved');
+    expect(await fetchIncident(source({ region: 'eu' }), 2160)).toEqual({ status: 'resolved', title: 'Database CPU at 95%' });
     expect(fetchMock.mock.calls[0]![0]).toBe('https://api.eu.pagerduty.com/incidents/2160');
+    expect(fetchMock.mock.calls[0]![1]?.redirect).toBe('error');
   });
 
   it('answers undefined for an incident this account does not have, and throws on errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })));
-    expect(await fetchIncidentStatus(source(), 9999)).toBeUndefined();
+    expect(await fetchIncident(source(), 9999)).toBeUndefined();
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })));
-    await expect(fetchIncidentStatus(source(), 2160)).rejects.toThrow('PagerDuty');
+    await expect(fetchIncident(source(), 2160)).rejects.toThrow('PagerDuty');
+  });
+});
+
+describe('incidentsHomeUrl', () => {
+  it("opens the account's incident list, and PagerDuty's default for anything that is not a PagerDuty page", () => {
+    expect(incidentsHomeUrl([incident()])).toBe('https://acme.pagerduty.com/incidents');
+    expect(incidentsHomeUrl([incident({ html_url: 'https://evil.example/incidents/P1' })])).toBe('https://app.pagerduty.com/incidents');
+    expect(incidentsHomeUrl([incident({ html_url: 'not a url' })])).toBe('https://app.pagerduty.com/incidents');
+    expect(incidentsHomeUrl([])).toBe('https://app.pagerduty.com/incidents');
   });
 });

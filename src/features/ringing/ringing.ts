@@ -23,7 +23,7 @@ export function ringingIncidents(
       return [];
     }
     const state = states[source.id];
-    if (!state || state.error) return [];
+    if (!state) return [];
     const quiet = new Set(silenced[source.id] ?? []);
     return state.items.filter((item) => item.urgent && !quiet.has(item.id)).map((item) => ({ source, item }));
   });

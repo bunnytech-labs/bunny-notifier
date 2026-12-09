@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, IconButton } from '@/components/ui';
 import { SourceSection, inListOrder, isSectionOpen, openSectionsItem, openSettings } from '@/features/inbox';
 import { requestPollNow, requestSilence } from '@/features/messaging';
-import { ringingIncidents, silencedIncidentsItem } from '@/features/ringing';
+import { ringingIncidents, silencedIncidentsItem, type RingingIncident } from '@/features/ringing';
 import { settingsItem, sourceStatesItem } from '@/features/sources';
 import { useStorageValue } from '@/hooks/use-storage-value';
 import { formatAge } from '@/utils/format-time';
@@ -45,7 +45,7 @@ export default function App() {
         </div>
       </header>
 
-      {ringing.length > 0 && <RingingBanner count={ringing.length} />}
+      {ringing.length > 0 && <RingingBanner incidents={ringing} />}
 
       <main className="flex-1 overflow-y-auto">
         {settings && sources.length === 0 ? (
@@ -94,14 +94,23 @@ function EmptyState() {
   );
 }
 
-function RingingBanner({ count }: { count: number }) {
+/** Silences the incidents listed here, not ones that trigger after the popup drew them. */
+function RingingBanner({ incidents }: { incidents: RingingIncident[] }) {
+  const count = incidents.length;
+  const silence = () =>
+    requestSilence(
+      Object.entries(Object.groupBy(incidents, ({ source }) => source.id)).map(([sourceId, shown]) => ({
+        sourceId,
+        itemIds: (shown ?? []).map(({ item }) => item.id),
+      })),
+    );
   return (
     <div className="flex items-center gap-2.5 border-b border-danger/25 bg-danger/12 px-4 py-2.5">
       <BellRing className="size-4 shrink-0 animate-pulse text-danger" strokeWidth={2} />
       <span className="flex-1 text-sm text-fg">
         Ringing for {count} triggered incident{count === 1 ? '' : 's'}
       </span>
-      <Button onClick={() => void requestSilence()} className="h-7 px-2.5">
+      <Button onClick={() => void silence()} className="h-7 px-2.5">
         <BellOff /> Silence
       </Button>
     </div>

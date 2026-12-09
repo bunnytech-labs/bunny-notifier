@@ -1,3 +1,4 @@
+import { isAllowedUrl } from '@/utils/safe-url';
 import type { FeedItem, FetchResult, PagerDutyRegion, PagerDutySource } from '../sources/sources.types';
 
 const API_ORIGINS: Record<PagerDutyRegion, string> = {
@@ -31,6 +32,7 @@ interface PagerDutyUser {
 }
 
 const currentUserByToken = new Map<string, PagerDutyUser>();
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export function incidentsUrl(source: PagerDutySource, userId?: string): string {
   const params = new URLSearchParams({ limit: '100', total: 'true', date_range: 'all', sort_by: 'created_at:desc' });
@@ -54,9 +56,10 @@ export function incidentToFeedItem(incident: PagerDutyIncident): FeedItem {
   };
 }
 
+/** The account's incident list, from where its incidents live; PagerDuty's own default otherwise. */
 export function incidentsHomeUrl(incidents: PagerDutyIncident[]): string {
   const sample = incidents[0]?.html_url;
-  return sample ? `${new URL(sample).origin}/incidents` : DEFAULT_HOME_URL;
+  return sample && isAllowedUrl(sample) ? `${new URL(sample).origin}/incidents` : DEFAULT_HOME_URL;
 }
 
 export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResult> {
@@ -74,16 +77,18 @@ export async function fetchPagerDuty(source: PagerDutySource): Promise<FetchResu
 
 export type IncidentStatus = PagerDutyIncident['status'];
 
-/** An incident's current status by its number, or undefined when this account has no such incident. */
-export async function fetchIncidentStatus(source: PagerDutySource, incidentNumber: number): Promise<IncidentStatus | undefined> {
-  const response = await fetch(`${API_ORIGINS[source.region]}/incidents/${incidentNumber}`, {
-    cache: 'no-store',
-    headers: authHeaders(source),
-  });
+export interface IncidentSummary {
+  status: IncidentStatus;
+  title: string;
+}
+
+/** An incident's status and title by its number, or undefined when this account has no such incident. */
+export async function fetchIncident(source: PagerDutySource, incidentNumber: number): Promise<IncidentSummary | undefined> {
+  const response = await fetch(`${API_ORIGINS[source.region]}/incidents/${incidentNumber}`, tokenRequest(source));
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
   const { incident } = (await response.json()) as { incident: PagerDutyIncident };
-  return incident.status;
+  return { status: incident.status, title: incident.title };
 }
 
 /** Marks the incident resolved in PagerDuty. */
@@ -91,10 +96,11 @@ export async function resolveIncident(source: PagerDutySource, incidentId: strin
   const from = (await currentUser(source))?.email ?? source.fromEmail?.trim();
   if (!from) throw new Error(NEEDS_FROM_EMAIL);
 
+  const request = tokenRequest(source);
   const response = await fetch(`${API_ORIGINS[source.region]}/incidents/${encodeURIComponent(incidentId)}`, {
+    ...request,
     method: 'PUT',
-    cache: 'no-store',
-    headers: { ...authHeaders(source), 'Content-Type': 'application/json', From: from },
+    headers: { ...request.headers, 'Content-Type': 'application/json', From: from },
     body: JSON.stringify({ incident: { type: 'incident_reference', status: 'resolved' } }),
   });
   if (response.status === 401) throw new Error('PagerDuty rejected the API token');
@@ -110,27 +116,34 @@ async function fetchCurrentUser(source: PagerDutySource): Promise<PagerDutyUser>
 
 /** The token's owner; only user tokens have one, account keys answer with an error. */
 async function currentUser(source: PagerDutySource): Promise<PagerDutyUser | undefined> {
-  const cached = currentUserByToken.get(source.apiToken);
+  const key = `${source.region}:${source.apiToken.trim()}`;
+  const cached = currentUserByToken.get(key);
   if (cached) return cached;
 
   try {
     const { user } = await pagerDutyGet<{ user: PagerDutyUser }>(source, `${API_ORIGINS[source.region]}/users/me`);
-    currentUserByToken.set(source.apiToken, user);
+    currentUserByToken.set(key, user);
     return user;
   } catch {
     return undefined;
   }
 }
 
-function authHeaders(source: PagerDutySource): Record<string, string> {
+/** The token goes only to PagerDuty's API: a redirect anywhere else fails instead of being followed. */
+function tokenRequest(source: PagerDutySource): RequestInit & { headers: Record<string, string> } {
   return {
-    Authorization: `Token token=${source.apiToken.trim()}`,
-    Accept: 'application/vnd.pagerduty+json;version=2',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: {
+      Authorization: `Token token=${source.apiToken.trim()}`,
+      Accept: 'application/vnd.pagerduty+json;version=2',
+    },
   };
 }
 
 async function pagerDutyGet<T>(source: PagerDutySource, url: string): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store', headers: authHeaders(source) });
+  const response = await fetch(url, tokenRequest(source));
   if (response.status === 401) throw new Error('PagerDuty rejected the API token');
   if (!response.ok) throw new Error(`PagerDuty: ${await readErrorMessage(response)}`);
   return response.json() as Promise<T>;

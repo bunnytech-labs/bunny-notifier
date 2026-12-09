@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { forgetExpiredHandled, handledItemsItem, withoutHandled } from '../actions/handled.storage';
 import { alertNewItems } from '../alerts/alerts.service';
 import { updateBadge } from '../badge/badge.service';
-import { withoutResolvedPagerDutyAlerts } from '../pagerduty-mail/resolved-alerts.service';
+import { lookupBudget, withoutResolvedPagerDutyAlerts, type LookupBudget } from '../pagerduty-mail/resolved-alerts.service';
 import { syncRinging } from '../ringing/ringing.service';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
 import type { FeedItem, PagerDutySource, Source, SourceState } from '../sources/sources.types';
@@ -51,9 +51,11 @@ async function runPoll(): Promise<void> {
       handledItemsItem.getValue(),
     ]);
     const enabled = sources.filter((source) => source.enabled);
-    const pagerDutySources = sources.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
+    // Only accounts the user keeps on may vouch that a reminder email is stale.
+    const pagerDutySources = enabled.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
+    const budget = lookupBudget();
     const results = await Promise.all(
-      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id], pagerDutySources)),
+      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id], pagerDutySources, budget)),
     );
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
@@ -70,13 +72,14 @@ async function pollSource(
   previous: SourceState | undefined,
   handled: Record<string, number> | undefined,
   pagerDutySources: PagerDutySource[],
+  budget: LookupBudget,
 ): Promise<PollResult> {
   try {
     const fetched = withoutHandled(await fetchSource(source), handled);
     // A failed check must never cost the account its mail or a real alert.
     const result =
       source.kind === 'gmail'
-        ? await withoutResolvedPagerDutyAlerts(source, fetched, pagerDutySources).catch(() => fetched)
+        ? await withoutResolvedPagerDutyAlerts(source, fetched, pagerDutySources, budget).catch(() => fetched)
         : fetched;
     return {
       source,
@@ -88,7 +91,8 @@ async function pollSource(
       source,
       newItems: [],
       state: {
-        items: [],
+        // A failed PagerDuty check keeps its last incidents, so they keep ringing instead of going quiet.
+        items: source.kind === 'pagerduty' ? (previous?.items ?? []) : [],
         count: 0,
         homeUrl: previous?.homeUrl,
         accountLabel: previous?.accountLabel,

@@ -1,21 +1,48 @@
-import { browser } from 'wxt/browser';
+import { browser, type Browser } from 'wxt/browser';
+
+/** Incidents of one PagerDuty source to stop ringing for. */
+export interface SilenceTarget {
+  sourceId: string;
+  itemIds: string[];
+}
 
 export type BackgroundRequest =
   | { type: 'poll-now' }
   | { type: 'quick-action'; sourceId: string; itemId: string }
   | { type: 'mark-all-read'; sourceId: string }
-  | { type: 'silence'; sourceId?: string; itemIds?: string[] };
+  | { type: 'silence'; targets: SilenceTarget[] };
 
 export interface BackgroundResponse {
   ok: boolean;
   error?: string;
 }
 
-const REQUEST_TYPES = new Set<BackgroundRequest['type']>(['poll-now', 'quick-action', 'mark-all-read', 'silence']);
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString);
 
+/** Checks every field, so a malformed message can never reach an action. */
 export function isBackgroundRequest(message: unknown): message is BackgroundRequest {
-  const type = (message as Partial<BackgroundRequest> | undefined)?.type;
-  return !!type && REQUEST_TYPES.has(type);
+  const request = message as Record<string, unknown> | null | undefined;
+  switch (request?.type) {
+    case 'poll-now':
+      return true;
+    case 'quick-action':
+      return isString(request.sourceId) && isString(request.itemId);
+    case 'mark-all-read':
+      return isString(request.sourceId);
+    case 'silence':
+      return (
+        Array.isArray(request.targets) &&
+        request.targets.every((target: Partial<SilenceTarget>) => isString(target?.sourceId) && isStringList(target?.itemIds))
+      );
+    default:
+      return false;
+  }
+}
+
+/** Only this extension's own pages and worker send messages; never a web page or another extension. */
+export function isFromOwnPage(sender: Browser.runtime.MessageSender): boolean {
+  return sender.id === browser.runtime.id && !!sender.url?.startsWith(browser.runtime.getURL('/'));
 }
 
 async function sendToBackground(request: BackgroundRequest): Promise<BackgroundResponse> {
@@ -32,9 +59,9 @@ export function requestQuickAction(sourceId: string, itemId: string): Promise<Ba
   return sendToBackground({ type: 'quick-action', sourceId, itemId });
 }
 
-/** Stops the ring for these incidents, or for everything ringing now when none are given. */
-export function requestSilence(sourceId?: string, itemIds?: string[]): Promise<BackgroundResponse> {
-  return sendToBackground({ type: 'silence', sourceId, itemIds });
+/** Stops the ring for exactly these incidents; ones that trigger later still ring. */
+export function requestSilence(targets: SilenceTarget[]): Promise<BackgroundResponse> {
+  return sendToBackground({ type: 'silence', targets });
 }
 
 export function requestMarkAllRead(sourceId: string): Promise<BackgroundResponse> {

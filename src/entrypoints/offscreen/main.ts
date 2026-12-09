@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { isOffscreenMessage, playSound, playSoundToEnd } from '@/features/alerts';
+import { isFromOwnPage } from '@/features/messaging';
 import type { SoundSettings } from '@/features/sources';
 
 const PAUSE_BETWEEN_RINGS_MS = 1200;
@@ -7,8 +8,8 @@ const PAUSE_BETWEEN_RINGS_MS = 1200;
 /** The ring in progress; replacing or clearing it ends the previous loop. */
 let ring: { sound: SoundSettings } | undefined;
 
-browser.runtime.onMessage.addListener((message) => {
-  if (!isOffscreenMessage(message)) return false;
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (!isFromOwnPage(sender) || !isOffscreenMessage(message)) return false;
   if (message.type === 'play-sound') void playSound(message.sound).catch(console.error);
   if (message.type === 'start-ringing') startRinging(message.sound);
   if (message.type === 'stop-ringing') stopRinging();

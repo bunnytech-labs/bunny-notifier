@@ -1,6 +1,7 @@
 import { storage } from '#imports';
 import { startRingingOffscreen, stopRingingOffscreen } from '../alerts/offscreen-audio';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import type { SilenceTarget } from '../messaging';
 import { pruneSilenced, ringingIncidents, type SilencedIncidents } from './ringing';
 
 export const silencedIncidentsItem = storage.defineItem<SilencedIncidents>('local:silencedIncidents', {
@@ -23,20 +24,10 @@ export async function syncRinging(): Promise<void> {
 }
 
 /** Silences the given incidents, or every incident ringing right now when none are given. */
-export async function silenceIncidents(target?: { sourceId: string; itemIds: string[] }): Promise<void> {
-  const [{ sources }, states, silenced] = await Promise.all([
-    settingsItem.getValue(),
-    sourceStatesItem.getValue(),
-    silencedIncidentsItem.getValue(),
-  ]);
-  const toSilence = target
-    ? [target]
-    : Object.entries(
-        Object.groupBy(ringingIncidents(sources, states, silenced), ({ source }) => source.id),
-      ).map(([sourceId, incidents]) => ({ sourceId, itemIds: (incidents ?? []).map(({ item }) => item.id) }));
-
+export async function silenceIncidents(targets: SilenceTarget[]): Promise<void> {
+  const silenced = await silencedIncidentsItem.getValue();
   const next = { ...silenced };
-  for (const { sourceId, itemIds } of toSilence) next[sourceId] = [...new Set([...(next[sourceId] ?? []), ...itemIds])];
+  for (const { sourceId, itemIds } of targets) next[sourceId] = [...new Set([...(next[sourceId] ?? []), ...itemIds])];
   await silencedIncidentsItem.setValue(next);
   await syncRinging();
 }

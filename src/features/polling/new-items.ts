@@ -1,6 +1,8 @@
 import type { Baseline, FeedItem } from '../sources/sources.types';
 
 const MAX_SEEN_IDS = 500;
+/** Item times further ahead than this are not trusted to move the watermark: clocks drift, dates can lie. */
+const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 
 /**
  * Items worth an alert: never seen before and newer than anything seen so far.
@@ -13,12 +15,14 @@ export function findNewItems(items: FeedItem[], baseline?: Baseline): FeedItem[]
   return items.filter((item) => !seen.has(item.id) && isNewerThan(item, baseline.watermark));
 }
 
-export function nextBaseline(items: FeedItem[], previous?: Baseline): Baseline {
+/** One item dated in the future must not silence every later one, so such times don't raise the watermark. */
+export function nextBaseline(items: FeedItem[], previous?: Baseline, now = Date.now()): Baseline {
   const seenIds = [...new Set([...items.map((item) => item.id), ...(previous?.seenIds ?? [])])];
-  const itemTimes = items.map((item) => Date.parse(item.timestamp)).filter(Number.isFinite);
+  const latestTrusted = now + MAX_CLOCK_SKEW_MS;
+  const itemTimes = items.map((item) => Date.parse(item.timestamp)).filter((time) => Number.isFinite(time) && time <= latestTrusted);
   return {
     seenIds: seenIds.slice(0, MAX_SEEN_IDS),
-    watermark: Math.max(previous?.watermark ?? 0, ...itemTimes),
+    watermark: Math.min(Math.max(previous?.watermark ?? 0, ...itemTimes), latestTrusted),
   };
 }
 

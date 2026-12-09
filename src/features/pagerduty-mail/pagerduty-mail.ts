@@ -1,27 +1,46 @@
 import type { FeedItem, PagerDutyRegion } from '../sources/sources.types';
 
+/** More incidents than this in one email are left to alert: each costs a PagerDuty request with the user's token. */
+export const MAX_INCIDENTS_PER_EMAIL = 20;
+/** Long titles may be cut short in the email, so only their start has to match. */
+const TITLE_MATCH_LENGTH = 40;
+
 /** PagerDuty's reminder emails, e.g. "[PagerDuty Low-Urgency ALERT] You have 3 TRIGGERED Incidents (a42c8)". */
 export function isPagerDutyAlertEmail(item: FeedItem): boolean {
   return /@(?:[\w-]+\.)*pagerduty\.com$/i.test(item.authorEmail ?? '') && /\[PagerDuty\b[^\]]*\bALERT\]/i.test(item.title);
 }
 
-/** Incident numbers the email names ("Incident #2160"), from its subject and snippet. */
-export function incidentNumbers(item: FeedItem): number[] {
-  const text = `${item.title} ${item.snippet}`;
+/** Incident numbers a text names ("Incident #2160"), each once. */
+export function incidentNumbers(text: string): number[] {
   return [...new Set([...text.matchAll(/\bincident\s*#\s?(\d{1,9})\b/gi)].map((match) => Number(match[1])))];
 }
 
 /** How many incidents the subject covers: "You have 3 TRIGGERED Incidents" → 3, "… Incident #2160 …" → 1. */
 export function announcedIncidentCount(item: FeedItem): number | undefined {
-  const count = /\byou have (\d+) triggered incidents?\b/i.exec(item.title);
+  const count = /\byou have (\d{1,9}) triggered incidents?\b/i.exec(item.title);
   if (count) return Number(count[1]);
   return /\bincident\s*#\s?\d/i.test(item.title) ? 1 : undefined;
 }
 
-/** Every incident the email covers, or undefined when its subject and snippet don't name them all. */
-export function allIncidentNumbers(item: FeedItem): number[] | undefined {
-  const numbers = incidentNumbers(item);
-  return numbers.length > 0 && numbers.length === announcedIncidentCount(item) ? numbers : undefined;
+/**
+ * Every incident the email covers, read from its subject and whole text, or undefined when they don't
+ * number exactly what the subject announces. Only the whole email is trusted: a cut-short preview plus a
+ * number written into an incident's title could otherwise stand in for the incidents cut off.
+ */
+export function incidentNumbersIn(item: FeedItem, fullText: string): number[] | undefined {
+  const announced = announcedIncidentCount(item);
+  if (announced === undefined || announced > MAX_INCIDENTS_PER_EMAIL) return undefined;
+  const numbers = incidentNumbers(`${item.title} ${fullText}`);
+  return numbers.length > 0 && numbers.length === announced ? numbers : undefined;
+}
+
+/**
+ * Incident numbers are per PagerDuty account, so a number alone may be another account's incident.
+ * The email must also carry the incident's title, as PagerDuty's reminders do.
+ */
+export function namesIncident(fullText: string, title: string): boolean {
+  const wanted = normalized(title).slice(0, TITLE_MATCH_LENGTH);
+  return wanted.length > 0 && normalized(fullText).includes(wanted);
 }
 
 /** no-reply@eu.pagerduty.com comes from the EU service region. */
@@ -29,7 +48,6 @@ export function regionOfSender(item: FeedItem): PagerDutyRegion {
   return /@(?:[\w-]+\.)*eu\.pagerduty\.com$/i.test(item.authorEmail ?? '') ? 'eu' : 'us';
 }
 
-/** Quiet only when every incident is known and resolved; anything unknown still alerts. */
-export function isFullyResolved(statuses: (string | undefined)[]): boolean {
-  return statuses.length > 0 && statuses.every((status) => status === 'resolved');
+function normalized(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').trim();
 }

@@ -36,7 +36,7 @@ export function ItemRow({ item, source }: { item: FeedItem; source: Source }) {
 
   /** Opening a triggered incident means someone is on it, so it stops ringing. */
   const open = async () => {
-    if (item.urgent && source.kind === 'pagerduty') await requestSilence(source.id, [item.id]).catch(() => undefined);
+    if (item.urgent && source.kind === 'pagerduty') await requestSilence([{ sourceId: source.id, itemIds: [item.id] }]).catch(() => undefined);
     await openPage(item.url);
   };
 

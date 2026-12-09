@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
-import { isSafeUrl } from './safe-url';
+import { isAllowedUrl } from './safe-url';
 
-/** Opens an https page in a new tab right after the active one, and brings its window forward. */
+/** Opens a Gmail or PagerDuty page in a new tab right after the active one, and brings its window forward. */
 export async function openTabNextToCurrent(url: string | undefined): Promise<void> {
-  if (!isSafeUrl(url)) return;
+  if (!isAllowedUrl(url)) return;
   const [active] = await browser.tabs.query({ active: true, currentWindow: true });
   const tab = await browser.tabs.create({
     url,

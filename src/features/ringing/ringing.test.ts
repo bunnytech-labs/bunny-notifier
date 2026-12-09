@@ -26,11 +26,15 @@ describe('ringingIncidents', () => {
     expect(ids([pagerDuty], { [pagerDuty.id]: ['P1'] })).toEqual(['P3']);
   });
 
-  it('stays quiet when the account is off, silent, set not to ring, or failing', () => {
+  it('stays quiet when the account is off, silent or set not to ring', () => {
     expect(ids([{ ...pagerDuty, enabled: false }])).toEqual([]);
     expect(ids([{ ...pagerDuty, alerts: { ...pagerDuty.alerts, sound: 'none' } }])).toEqual([]);
     expect(ids([{ ...pagerDuty, ringUntilHandled: false }])).toEqual([]);
-    expect(ringingIncidents([pagerDuty], { [pagerDuty.id]: { ...states[pagerDuty.id]!, error: 'Rate limited' } }, {})).toEqual([]);
+  });
+
+  it('keeps ringing for the incidents last seen when a check fails, instead of going quiet', () => {
+    const failing = { [pagerDuty.id]: { ...states[pagerDuty.id]!, error: 'Rate limited' } };
+    expect(ringingIncidents([pagerDuty], failing, {}).map(({ item }) => item.id)).toEqual(['P1', 'P3']);
   });
 
   it('never rings for email', () => {
