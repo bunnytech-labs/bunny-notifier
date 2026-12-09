@@ -3,11 +3,11 @@
 What data the Bunny Notifier browser extension reads, where it keeps it, and where it sends it.
 Open this before installing, or when filling in a store's privacy questions; it is the extension's published privacy policy.
 
-Effective 9 December 2026.
+Effective 9 December 2026; updated the same day for archive and mark as read.
 
 ## What it reads
 
-- **Gmail:** for each Gmail account you choose to watch, the unread count and, for the newest unread conversations, the sender's name and address, the subject, a short snippet and the time. It reads them from Gmail's feed using the session you are already signed in with. It never sees your Google password and cannot read, send, change or delete mail.
+- **Gmail:** for each Gmail account you choose to watch, the unread count and, for the newest unread conversations, the sender's name and address, the subject, a short snippet and the time. It reads them from Gmail's feed using the session you are already signed in with, and never sees your Google password. It changes mail only when you click **Archive**, **Mark as read** or **Mark all as read**; for that it reads Gmail's action cookie (`GMAIL_AT`) for that account. It never sends or deletes mail.
 - **PagerDuty:** the API token you enter, and for open incidents their title, number, status, urgency, service, time and link. With *Only incidents assigned to me*, also the name and email address of the token's owner.
 
 ## Where it keeps it

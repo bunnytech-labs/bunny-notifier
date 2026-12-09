@@ -9,8 +9,8 @@ import path from 'node:path';
 const extensionPath = path.resolve(import.meta.dirname, '../.output/chrome-mv3');
 const shotsDir = process.env.SCREENSHOTS_DIR;
 if (shotsDir) mkdirSync(shotsDir, { recursive: true });
-const screenshot = (page, name, options = {}) =>
-  shotsDir ? page.screenshot({ path: path.join(shotsDir, name), ...options }) : undefined;
+const screenshot = (target, name, options = {}) =>
+  shotsDir ? target.screenshot({ path: path.join(shotsDir, name), ...options }) : undefined;
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok });
@@ -134,7 +134,7 @@ const testButtons = options.getByRole('button', { name: 'Test connection' });
 await testButtons.first().click();
 await options.getByText('alice@example.com: 1 unread').waitFor();
 check('test connection reports the Gmail account', true);
-await options.setViewportSize({ width: 860, height: 760 });
+await options.setViewportSize({ width: 1120, height: 600 });
 await options.evaluate(() => window.scrollTo(0, 0));
 await screenshot(options, 'settings.png');
 
@@ -194,8 +194,10 @@ const expected = ['alice@example.com', 'bob@example.com', 'PagerDuty', 'Checkout
 check('popup shows both Gmail accounts and PagerDuty', expected.every((t) => text.includes(t)),
   expected.filter((t) => !text.includes(t)).map((t) => `missing ${t}`).join(', '));
 check('popup decodes entities in snippets', text.includes("'quoted' …"));
+await popup.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
 await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
-await screenshot(popup, 'popup.png');
+await popup.waitForTimeout(300); // let hover colour transitions settle
+await screenshot(popup.locator('#app > div'), 'popup.png');
 
 // Archive an email: Gmail gets archive + mark-read, the row and the badge drop at once.
 await popup.getByRole('button', { name: 'Archive' }).first().click();
@@ -263,7 +265,7 @@ check('opened accounts stay open next time', true);
 check('signed-out account shows a sign-in notice', true);
 const badge4 = await sw(() => chrome.action.getBadgeText({}));
 check('badge drops only the failing account', badge4 === '3', `badge "${badge4}"`);
-await screenshot(errorPopup, 'popup-signed-out.png');
+await screenshot(errorPopup.locator('#app > div'), 'popup-signed-out.png');
 
 await context.close();
 rmSync(userDataDir, { recursive: true, force: true });

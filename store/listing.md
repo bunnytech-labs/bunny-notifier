@@ -14,32 +14,19 @@ Open this when publishing the extension to the store for the first time, or when
 **Name:** Bunny Notifier
 
 **Summary** (132 characters max):
-Unread Gmail and open PagerDuty incidents counted in your toolbar, with sounds and desktop notifications per account.
+📬 Unread Gmail and 🚨 PagerDuty incidents on your toolbar, with alerts, sounds and one-click archive.
 
 **Description:**
 
-Bunny Notifier keeps your inbox and your on-call queue one glance away.
+🐰 Bunny Notifier keeps your inbox and on-call queue one glance away.
 
-The toolbar icon counts unread Gmail and open PagerDuty incidents, and turns red while an incident is triggered. Click it for a list grouped by account; click an item to open the email thread or the incident.
-
-GMAIL
-• Watches every Google account signed in to your browser, found automatically
-• Inbox, Primary tab, Important, or any label
-• Uses your existing Gmail session: no password, no extra sign-in
-
-PAGERDUTY
-• Triggered and acknowledged incidents, from the US or EU region
-• All incidents, or only those assigned to you
-• Any urgency, or high urgency only
-
-ALERTS, SET PER ACCOUNT
-• Desktop notification, optionally kept on screen until dismissed
-• Sound: chime, ding, pop, alarm, or your own audio file, with its own volume
-• Only genuinely new items alert you, never old unread mail
-
-PRIVATE
-• Everything stays in your browser
-• Talks only to Gmail and PagerDuty; no servers of ours, no analytics, no ads
+🔢 A live counter on the toolbar, red while an incident is triggered
+📋 One click for the list, grouped by account
+👥 Every Gmail account you're signed in to, found automatically
+🗂️ Archive or mark as read from the list, or a whole account at once
+🚨 PagerDuty incidents: yours or everyone's, any urgency, US or EU
+🔔 A desktop notification and a sound per account, even your own sound
+🔒 Private: talks only to Gmail and PagerDuty, no tracking
 
 Open source: https://github.com/bunnytech-labs/bunny-notifier
 
@@ -52,7 +39,8 @@ Open source: https://github.com/bunnytech-labs/bunny-notifier
 | --- | --- |
 | Store icon, 128×128 | `public/icons/icon-128.png` |
 | Screenshot 1, 1280×800 | `store/screenshot-1-popup.png` |
-| Screenshot 2, 1280×800 | `store/screenshot-2-settings.png` |
+| Screenshot 2, 1280×800 | `store/screenshot-2-notifications.png` |
+| Screenshot 3, 1280×800 | `store/screenshot-3-settings.png` |
 | Small promo tile, 440×280 | `store/promo-small-440x280.png` |
 
 Refresh them with `pnpm assets`.
@@ -63,7 +51,7 @@ Refresh them with `pnpm assets`.
 ## Privacy practices
 
 **Single purpose:**
-Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, and alerts the user to new ones.
+Shows the number of unread Gmail messages and open PagerDuty incidents on the toolbar icon, lists them, alerts the user to new ones, and lets the user archive or mark them read.
 
 **Permission justifications:**
 
@@ -73,7 +61,9 @@ Shows the number of unread Gmail messages and open PagerDuty incidents on the to
 | `alarms` | Checks Gmail and PagerDuty for new items on the interval the user chooses. |
 | `notifications` | Shows a desktop notification for each new email or incident, when the user turns it on. |
 | `offscreen` | Plays the alert sound; Manifest V3 service workers cannot play audio. |
-| Host `https://mail.google.com/*` | Reads the unread-mail feed of the Gmail accounts the user chooses to watch. |
+| `cookies` | Reads Gmail's action cookie (`GMAIL_AT`) when the user clicks Archive or Mark as read, which Gmail requires for those actions. |
+| `webRequest`, `webRequestAuthProvider` | Cancels the password prompt Gmail's feed would trigger for a signed-out account; applies only to the extension's own requests. |
+| Host `https://mail.google.com/*` | Reads the unread-mail feed of the Gmail accounts the user chooses to watch, and archives or marks mail read when the user clicks to. |
 | Host `https://api.pagerduty.com/*`, `https://api.eu.pagerduty.com/*` | Reads the user's open incidents with the API token they enter. |
 
 **Remote code:** No, I am not using remote code.
