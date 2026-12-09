@@ -31,10 +31,11 @@ function entry(id, subject, name, issued) {
 <issued>${issued}</issued><id>${id}</id><author><name>${name}</name><email>c@example.com</email></author></entry>`;
 }
 
-/** PagerDuty's bundled reminder, which can arrive after its incident was resolved. */
-function pagerDutyReminder(id, incidentNumber, issued) {
-  return `<entry><title>[PagerDuty ALERT] You have 1 TRIGGERED Incident (a42c8)</title>
-<summary>Incident #${incidentNumber} Checkout error rate above 5%</summary>
+/** PagerDuty's bundled reminder, which can arrive after its incidents were resolved; Gmail's preview may name only some. */
+function pagerDutyReminder(id, numbers, issued, inPreview = numbers.length) {
+  const plural = numbers.length === 1 ? '' : 's';
+  return `<entry><title>[PagerDuty ALERT] You have ${numbers.length} TRIGGERED Incident${plural} (a42c8)</title>
+<summary>${numbers.slice(0, inPreview).map((number) => `Incident #${number} Checkout errors`).join(' ')}</summary>
 <link rel="alternate" href="https://mail.google.com/mail?account_id=x&amp;message_id=${id}hex&amp;view=conv" type="text/html"/>
 <issued>${issued}</issued><id>${id}</id><author><name>PagerDuty</name><email>no-reply@pagerduty.com</email></author></entry>`;
 }
@@ -79,9 +80,18 @@ await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/s\//, (route) =
 await context.addCookies([0, 1].map((index) => ({
   name: 'GMAIL_AT', value: `at-${index}`, domain: 'mail.google.com', path: `/mail/u/${index}/`, secure: true,
 })));
+// Gmail's print view of one email, read when a PagerDuty reminder's preview doesn't name every incident.
+const reminderBodies = { r2hex: [2170, 2171] };
+const printViewReads = [];
+await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/\?ui=2&view=pt/, (route) => {
+  const thread = new URL(route.request().url()).searchParams.get('msg');
+  printViewReads.push(thread);
+  const body = (reminderBodies[thread] ?? []).map((number) => `<p>Incident <a href="#">#${number}</a> Checkout errors</p>`).join('');
+  return route.fulfill({ contentType: 'text/html', body: `<table class=message><tr><td>${body}</td></tr></table>` });
+});
 await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/$/, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Gmail</h1>' }));
 const resolved = [];
-const statusByNumber = { 2160: 'resolved' };
+const statusByNumber = { 2160: 'resolved', 2170: 'resolved', 2171: 'resolved' };
 await context.route('https://api.pagerduty.com/incidents**', (route) => {
   const request = route.request();
   const lookup = /\/incidents\/(\d+)$/.exec(new URL(request.url()).pathname);
@@ -182,7 +192,7 @@ await soundPage.close();
 const ringWatcher = await context.newPage();
 await ringWatcher.goto(`chrome-extension://${extensionId}/offscreen.html`);
 const isRinging = async () => (await ringWatcher.title()).includes('ringing');
-mail[0] = [pagerDutyReminder('r1', 2160, '2026-12-09T11:12:00Z'), entry('m2', 'Invoice #4411 is ready', 'Billing Team', '2026-12-09T11:00:00Z'), ...mail[0]];
+mail[0] = [pagerDutyReminder('r1', [2160], '2026-12-09T11:12:00Z'), pagerDutyReminder('r2', [2170, 2171], '2026-12-09T11:11:00Z', 1), entry('m2', 'Invoice #4411 is ready', 'Billing Team', '2026-12-09T11:00:00Z'), ...mail[0]];
 mail[1] = [entry('m3', 'Deploy finished', 'CI Bot', '2026-12-09T11:05:00Z')];
 incidents = [incident('P2', 'triggered', 'Checkout error rate above 5%', '2026-12-09T11:10:00Z'), ...incidents];
 await sw(() => chrome.alarms.create('poll', { when: Date.now() + 100, periodInMinutes: 1 }));
@@ -201,10 +211,12 @@ const badge3 = await sw(() => chrome.action.getBadgeText({}));
 const color3 = await sw(() => chrome.action.getBadgeBackgroundColor({}));
 check('badge counts all sources', badge3 === '5', `badge "${badge3}"`);
 check('badge turns red for triggered incident', color3.join(',') === '220,38,38,255', color3.join(','));
-check("PagerDuty's reminder for a resolved incident stays quiet and is marked read",
-  !Object.keys(notifications).some((id) => id.endsWith(':r1'))
-  && gmailActions.some((request) => request.operations.some((op) => op.code === 3 && op.thread === 'r1hex')),
-  JSON.stringify(gmailActions.map((request) => request.operations)));
+const markedRead = gmailActions.flatMap((request) => request.operations.filter((op) => op.code === 3).map((op) => op.thread));
+check("PagerDuty's reminders for resolved incidents stay quiet and are marked read",
+  !Object.keys(notifications).some((id) => id.endsWith(':r1') || id.endsWith(':r2'))
+  && markedRead.includes('r1hex') && markedRead.includes('r2hex'), JSON.stringify(markedRead));
+check('the whole email is read only when its preview misses incidents', JSON.stringify(printViewReads) === '["r2hex"]',
+  JSON.stringify(printViewReads));
 gmailActions.length = 0;
 await waitFor('ringing', isRinging).catch(() => {});
 check('a triggered incident rings until handled', await isRinging());

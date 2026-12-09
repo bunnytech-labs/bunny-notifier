@@ -5,9 +5,14 @@ import { createGmailSource, createPagerDutySource } from '../sources/sources.fac
 import type { FeedItem, FetchResult, PagerDutySource } from '../sources/sources.types';
 import { withoutResolvedPagerDutyAlerts } from './resolved-alerts.service';
 
-const { fetchIncidentStatus, runGmailAction } = vi.hoisted(() => ({ fetchIncidentStatus: vi.fn(), runGmailAction: vi.fn() }));
+const { fetchIncidentStatus, runGmailAction, fetchMessageText } = vi.hoisted(() => ({
+  fetchIncidentStatus: vi.fn(),
+  runGmailAction: vi.fn(),
+  fetchMessageText: vi.fn(),
+}));
 vi.mock('../pagerduty/pagerduty.api', () => ({ fetchIncidentStatus }));
 vi.mock('../gmail/gmail.actions', () => ({ runGmailAction }));
+vi.mock('../gmail/gmail.message', () => ({ fetchMessageText }));
 
 const gmail = createGmailSource(0);
 let pagerDuty: PagerDutySource;
@@ -41,6 +46,7 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     fakeBrowser.reset();
     fetchIncidentStatus.mockReset();
     runGmailAction.mockReset().mockResolvedValue(undefined);
+    fetchMessageText.mockReset().mockResolvedValue(undefined);
     // A fresh token per test, so answers kept for a token don't carry over.
     pagerDuty = { ...createPagerDutySource(), apiToken: `token-${Math.random()}`, region: 'eu' };
   });
@@ -70,11 +76,30 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     expect(runGmailAction).not.toHaveBeenCalled();
   });
 
-  it('keeps it when the snippet names fewer incidents than the subject announces', async () => {
-    statuses({ 2160: 'resolved' });
-    const partial = feed(reminder('r1', [2160], 3));
+  it("reads the whole email when the preview doesn't name every incident, once per email", async () => {
+    statuses({ 2160: 'resolved', 2161: 'resolved', 2162: 'resolved' });
+    fetchMessageText.mockResolvedValue('You have 3 TRIGGERED incidents Incident #2160 … Incident #2161 … Incident #2162 …');
+    const partial = reminder('r9', [2160], 3);
 
-    expect(await withoutResolvedPagerDutyAlerts(gmail, partial, [pagerDuty])).toEqual(partial);
+    expect((await withoutResolvedPagerDutyAlerts(gmail, feed(partial), [pagerDuty])).items).toEqual([]);
+    expect(fetchMessageText).toHaveBeenCalledWith(0, 'r9-hex');
+
+    await withoutResolvedPagerDutyAlerts(gmail, feed(partial), [pagerDuty]);
+    expect(fetchMessageText).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a partial preview when the whole email can't settle it", async () => {
+    statuses({ 2160: 'resolved', 2161: 'resolved' });
+    const partial = (id: string) => feed(reminder(id, [2160], 3));
+
+    fetchMessageText.mockResolvedValueOnce('Incident #2160 … Incident #2161'); // two of three
+    expect(await withoutResolvedPagerDutyAlerts(gmail, partial('p1'), [pagerDuty])).toEqual(partial('p1'));
+
+    fetchMessageText.mockResolvedValueOnce(undefined); // signed out, or a longer thread
+    expect(await withoutResolvedPagerDutyAlerts(gmail, partial('p2'), [pagerDuty])).toEqual(partial('p2'));
+
+    fetchMessageText.mockRejectedValueOnce(new Error('offline'));
+    expect(await withoutResolvedPagerDutyAlerts(gmail, partial('p3'), [pagerDuty])).toEqual(partial('p3'));
     expect(fetchIncidentStatus).not.toHaveBeenCalled();
   });
 
@@ -88,6 +113,7 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     expect(await withoutResolvedPagerDutyAlerts(gmail, original, [{ ...pagerDuty, region: 'us' }])).toEqual(original);
     expect(await withoutResolvedPagerDutyAlerts(gmail, original, [pagerDuty, otherAccount])).toEqual(original);
     expect(fetchIncidentStatus).not.toHaveBeenCalled();
+    expect(fetchMessageText).not.toHaveBeenCalled();
 
     expect((await withoutResolvedPagerDutyAlerts(gmail, original, [pagerDuty, sameAccountTwice])).items).toEqual([]);
   });
