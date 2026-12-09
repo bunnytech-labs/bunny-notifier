@@ -1,3 +1,4 @@
+import { requestTimeout } from '@/utils/request';
 import { isAllowedUrl } from '@/utils/safe-url';
 import type { FeedItem, FetchResult, PagerDutyRegion, PagerDutySource } from '../sources/sources.types';
 
@@ -32,7 +33,6 @@ interface PagerDutyUser {
 }
 
 const currentUserByToken = new Map<string, PagerDutyUser>();
-const REQUEST_TIMEOUT_MS = 20_000;
 
 export function incidentsUrl(source: PagerDutySource, userId?: string): string {
   const params = new URLSearchParams({ limit: '100', total: 'true', date_range: 'all', sort_by: 'created_at:desc' });
@@ -134,7 +134,7 @@ function tokenRequest(source: PagerDutySource): RequestInit & { headers: Record<
   return {
     cache: 'no-store',
     redirect: 'error',
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: requestTimeout(),
     headers: {
       Authorization: `Token token=${source.apiToken.trim()}`,
       Accept: 'application/vnd.pagerduty+json;version=2',

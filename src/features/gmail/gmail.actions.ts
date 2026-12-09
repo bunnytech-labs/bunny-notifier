@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { requestTimeout } from '@/utils/request';
 
 /**
  * Archive and mark-as-read through Gmail's own web endpoint, using the browser's Gmail session.
@@ -27,6 +28,7 @@ export async function runGmailAction(accountIndex: number, action: GmailAction, 
     method: 'POST',
     credentials: 'include',
     body,
+    signal: requestTimeout(),
   });
   const text = await response.text();
   const problem = gmailActionProblem(response.status, text);
@@ -60,11 +62,26 @@ export function gmailActionProblem(status: number, body: string): string | undef
 }
 
 export function extractIdKey(html: string): string | undefined {
-  return html.match(/ID_KEY\s*=\s*['"]([^'"]+)['"]/)?.[1];
+  return html.match(/\bID_KEY\s*=\s*['"]([\w-]{1,64})['"]/)?.[1];
 }
 
+/** The target of a `<meta http-equiv="refresh">`; tags are found first, so no pattern can backtrack across the page. */
 export function extractRefreshUrl(html: string): string | undefined {
-  return html.match(/http-equiv=["']?refresh["']?[^>]*content=["'][^"']*url=([^"'>\s]+)/i)?.[1]?.replace(/&amp;/g, '&');
+  for (const [tag] of html.matchAll(/<meta\b[^<>]*>/gi)) {
+    if (!/\bhttp-equiv=["']?refresh\b/i.test(tag)) continue;
+    return /\bcontent=["'][^"'<>]*?url=([^"'<>\s]+)/i.exec(tag)?.[1]?.replace(/&amp;/g, '&');
+  }
+  return undefined;
+}
+
+/** Only Gmail's own mail pages are followed, so the session and its tokens never leave mail.google.com/mail. */
+function nextGmailPage(next: string, current: string): string | undefined {
+  try {
+    const url = new URL(next, current);
+    return url.origin === GMAIL_ORIGIN && url.pathname.startsWith('/mail/') ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function readIdKey(accountIndex: number): Promise<string> {
@@ -73,7 +90,7 @@ async function readIdKey(accountIndex: number): Promise<string> {
 
   let url = `${GMAIL_ORIGIN}/mail/u/${accountIndex}/s/`;
   for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
-    const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
+    const response = await fetch(url, { credentials: 'include', cache: 'no-store', signal: requestTimeout() });
     if (!response.ok) break;
     const html = await response.text();
     const idKey = extractIdKey(html);
@@ -82,9 +99,9 @@ async function readIdKey(accountIndex: number): Promise<string> {
       return idKey;
     }
     const next = extractRefreshUrl(html);
-    if (!next) break;
-    url = new URL(next, url).href;
-    if (!url.startsWith(`${GMAIL_ORIGIN}/`)) break;
+    const nextUrl = next && nextGmailPage(next, url);
+    if (!nextUrl) break;
+    url = nextUrl;
   }
   throw new Error(OPEN_GMAIL_FIRST);
 }

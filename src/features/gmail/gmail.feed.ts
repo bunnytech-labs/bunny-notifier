@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { requestTimeout } from '@/utils/request';
 import type { FeedItem, FetchResult, GmailSource } from '../sources/sources.types';
 
 const GMAIL_ORIGIN = 'https://mail.google.com';
@@ -58,7 +59,7 @@ export function parseGmailFeed(xml: string, accountIndex: number): ParsedGmailFe
 }
 
 export async function fetchGmailFeed(accountIndex: number, label = ''): Promise<ParsedGmailFeed> {
-  const response = await fetch(gmailFeedUrl(accountIndex, label), { credentials: 'include', cache: 'no-store' });
+  const response = await fetch(gmailFeedUrl(accountIndex, label), { credentials: 'include', cache: 'no-store', signal: requestTimeout() });
   if (response.status === 401 || response.status === 403) throw new Error(NOT_SIGNED_IN);
   if (!response.ok) throw new Error(`Gmail responded with ${response.status}`);
 
@@ -124,9 +125,11 @@ function extractEmail(title: string): string | undefined {
   return title.match(/[^\s'"]+@[^\s'"]+/)?.[0];
 }
 
+/** Gmail's message ids are short hex strings; anything else is not used in a link or an action. */
 function readMessageId(link: string): string | null {
   try {
-    return new URL(link).searchParams.get('message_id');
+    const id = new URL(link).searchParams.get('message_id');
+    return id && /^[\w-]{1,64}$/.test(id) ? id : null;
   } catch {
     return null;
   }

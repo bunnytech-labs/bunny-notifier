@@ -51,8 +51,8 @@ async function runPoll(): Promise<void> {
       handledItemsItem.getValue(),
     ]);
     const enabled = sources.filter((source) => source.enabled);
-    // Only accounts the user keeps on may vouch that a reminder email is stale.
-    const pagerDutySources = enabled.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
+    // Disabled accounts too: each is a possible sender of a reminder, which keeps it from being guessed.
+    const pagerDutySources = sources.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
     const budget = lookupBudget();
     const results = await Promise.all(
       enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id], pagerDutySources, budget)),

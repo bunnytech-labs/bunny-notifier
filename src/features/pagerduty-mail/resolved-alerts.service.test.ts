@@ -139,6 +139,7 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     expect(await withoutResolvedPagerDutyAlerts(gmail, original, [{ ...pagerDuty, region: 'us' }])).toEqual(original);
     expect(await withoutResolvedPagerDutyAlerts(gmail, original, [{ ...pagerDuty, enabled: false }])).toEqual(original);
     expect(await withoutResolvedPagerDutyAlerts(gmail, original, [pagerDuty, otherAccount])).toEqual(original);
+    expect(await withoutResolvedPagerDutyAlerts(gmail, original, [pagerDuty, { ...otherAccount, enabled: false }])).toEqual(original);
     expect(fetchIncident).not.toHaveBeenCalled();
     expect(fetchMessageText).not.toHaveBeenCalled();
 

@@ -98,16 +98,14 @@ async function fullTextOf(email: FeedItem, gmail: GmailSource): Promise<string |
 
 /**
  * Incident numbers are per account, and the feed shows only the sender's region, so the email can be
- * checked only when exactly one enabled account (one token) in that region could have sent it.
+ * checked only when exactly one account (one token) in that region could have sent it. Every configured
+ * account counts as a possible sender, but only an enabled one may quiet an email.
  */
 function sendingAccount(email: FeedItem, pagerDutySources: PagerDutySource[]): PagerDutySource | undefined {
   const region = regionOfSender(email);
-  const byToken = new Map(
-    pagerDutySources
-      .filter((source) => source.enabled && source.region === region && source.apiToken.trim())
-      .map((source) => [source.apiToken.trim(), source]),
-  );
-  return byToken.size === 1 ? [...byToken.values()][0] : undefined;
+  const inRegion = pagerDutySources.filter((source) => source.region === region && source.apiToken.trim());
+  const tokens = new Set(inRegion.map((source) => source.apiToken.trim()));
+  return tokens.size === 1 ? inRegion.find((source) => source.enabled) : undefined;
 }
 
 /** A failed or skipped lookup counts as unknown, which keeps the alert. */
