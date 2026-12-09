@@ -66,6 +66,20 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     return email;
   };
 
+  it('reads a conversation again when it gains a message under the same id, and keeps it if it is no longer one email', async () => {
+    statuses({ 2160: 'resolved', 2161: 'triggered' });
+    const first = withText(reminder('r1', [2160, 2161]), [2160, 2161]);
+    expect((await withoutResolvedPagerDutyAlerts(gmail, feed(first), [pagerDuty])).items).toEqual([first]);
+
+    statuses({ 2160: 'resolved', 2161: 'resolved' });
+    const grown = { ...first, snippet: listing([3001]), timestamp: '2026-12-09T21:10:00Z' };
+    texts[grown.threadId!] = undefined; // two messages now: the print view no longer gives one email's text
+
+    expect((await withoutResolvedPagerDutyAlerts(gmail, feed(grown), [pagerDuty])).items).toEqual([grown]);
+    expect(fetchMessageText).toHaveBeenCalledTimes(2);
+    expect(runGmailAction).not.toHaveBeenCalled();
+  });
+
   it('drops a reminder whose incidents are all resolved, remembers it and marks it read', async () => {
     statuses({ 2160: 'resolved', 2161: 'resolved' });
 
