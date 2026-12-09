@@ -63,8 +63,17 @@ async function startSound({ sound, customSound, volume }: SoundSettings): Promis
   return file ?? playNotes(BUILT_IN_SOUNDS.alarm, volume);
 }
 
+/** The audio file playing now, so stopping a ring silences it too. */
+let playingFile: HTMLAudioElement | undefined;
+
+export function stopSounds(): void {
+  playingFile?.pause();
+  playingFile = undefined;
+}
+
 async function playFile(src: string, volume: number): Promise<Promise<void>> {
   const audio = new Audio(src);
+  playingFile = audio;
   audio.volume = clampVolume(volume);
   const ended = new Promise<void>((resolve) => {
     audio.addEventListener('ended', () => resolve(), { once: true });

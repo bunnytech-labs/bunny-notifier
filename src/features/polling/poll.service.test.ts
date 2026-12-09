@@ -128,6 +128,26 @@ describe('pollAll', () => {
     expect(startRingingOffscreen).toHaveBeenCalledTimes(1);
   });
 
+  it('rings for an incident without waiting for a mailbox that is slow to answer', async () => {
+    let answerMail: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.startsWith('https://mail.google.com')
+          ? new Promise<Response>((resolve) => (answerMail = resolve))
+          : Promise.resolve(Response.json(url.includes('triggered') ? { incidents: [incident()], total: 1 } : { incidents: [], total: 0 })),
+      ),
+    );
+
+    const poll = pollAll();
+    await vi.waitFor(() => expect(startRingingOffscreen).toHaveBeenCalled());
+    expect((await sourceStatesItem.getValue())[pagerDuty.id]?.items).toHaveLength(1);
+
+    answerMail(new Response(gmailFeedXml('me@example.com', [])));
+    await poll;
+    expect(Object.keys(await sourceStatesItem.getValue())).toEqual(expect.arrayContaining([gmail.id, pagerDuty.id]));
+  });
+
   it('keeps ringing for the last known incident while a check fails', async () => {
     serve({ mail: [], incidents: [incident()] });
     await pollAll();

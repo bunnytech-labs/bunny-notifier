@@ -1,9 +1,11 @@
 import { browser } from 'wxt/browser';
-import { isOffscreenMessage, playSound, playSoundToEnd } from '@/features/alerts';
+import { isOffscreenMessage, playSound, playSoundToEnd, stopSounds } from '@/features/alerts';
 import { isFromOwnPage } from '@/features/messaging';
 import type { SoundSettings } from '@/features/sources';
 
 const PAUSE_BETWEEN_RINGS_MS = 1200;
+/** A sound that never says it ended (audio held back by the browser) must not stall the ring for good. */
+const LONGEST_SOUND_MS = 20_000;
 
 /** The ring in progress; replacing or clearing it ends the previous loop. */
 let ring: { sound: SoundSettings } | undefined;
@@ -29,14 +31,19 @@ function startRinging(sound: SoundSettings): void {
 
 function stopRinging(): void {
   ring = undefined;
+  stopSounds();
   showState();
 }
 
 async function loop(current: { sound: SoundSettings }): Promise<void> {
   while (ring === current) {
-    await playSoundToEnd(current.sound).catch(console.error);
-    await new Promise((resolve) => setTimeout(resolve, PAUSE_BETWEEN_RINGS_MS));
+    await Promise.race([playSoundToEnd(current.sound).catch(console.error), wait(LONGEST_SOUND_MS)]);
+    await wait(PAUSE_BETWEEN_RINGS_MS);
   }
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** The page title says whether it is ringing, which helps when debugging and in tests. */

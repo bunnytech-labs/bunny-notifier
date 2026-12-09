@@ -62,7 +62,11 @@ export async function schedulePolling(): Promise<void> {
   await browser.alarms.create(POLL_ALARM, { periodInMinutes });
 }
 
+/** Chrome stops an extension worker after 30 s without an extension call; a check this long calls one meanwhile. */
+const KEEP_AWAKE_MS = 20_000;
+
 async function runPoll(): Promise<void> {
+  const keepAwake = setInterval(() => void browser.runtime.getPlatformInfo().catch(() => undefined), KEEP_AWAKE_MS);
   try {
     await forgetExpiredHandled();
     const fresh = new Set(startingOver);
@@ -76,20 +80,41 @@ async function runPoll(): Promise<void> {
     // Disabled accounts too: each is a possible sender of a reminder, which keeps it from being guessed.
     const pagerDutySources = sources.filter((source): source is PagerDutySource => source.kind === 'pagerduty');
     const budget = lookupBudget();
+    const enabledIds = new Set(enabled.map((source) => source.id));
+    // Each source is shown, rung and alerted as soon as it answers: a slow mailbox never holds up an incident.
     const results = await Promise.all(
-      enabled.map((source) =>
-        pollSource(source, fresh.has(source.id) ? undefined : previousStates[source.id], handled[source.id], pagerDutySources, budget),
-      ),
+      enabled.map(async (source) => {
+        const result = await pollSource(source, fresh.has(source.id) ? undefined : previousStates[source.id], handled[source.id], pagerDutySources, budget);
+        await publish(result, enabledIds);
+        return result;
+      }),
     );
-
+    // Then drop what disabled or removed sources left behind.
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
-    // The new items are already stored as seen, so nothing before their alerts may stop them.
     await updateBadge(results.map(({ state }) => state)).catch((error) => console.error('Badge failed', error));
-    await syncRinging().catch((error) => console.error('Ringing failed', error));
-    await Promise.all(results.map(({ source, state, newItems }) => alertNewItems(source, state, newItems)));
+    // With no PagerDuty source left to check, a ring from one just turned off still has to stop.
+    if (!enabled.some((source) => source.kind === 'pagerduty')) await syncRinging();
   } catch (error) {
     console.error('Poll failed', error);
+  } finally {
+    clearInterval(keepAwake);
   }
+}
+
+let publishing: Promise<void> = Promise.resolve();
+
+/** Stores one source's check, then updates the badge, the ring and its alerts; one source at a time. */
+function publish({ source, state, newItems }: PollResult, enabledIds: Set<string>): Promise<void> {
+  publishing = publishing.then(async () => {
+    const states = { ...(await sourceStatesItem.getValue()), [source.id]: state };
+    await sourceStatesItem.setValue(states);
+    // The new items are now stored as seen, so nothing before their alerts may stop them.
+    const shown = Object.entries(states).filter(([id]) => enabledIds.has(id)).map(([, each]) => each);
+    await updateBadge(shown).catch((error) => console.error('Badge failed', error));
+    if (source.kind === 'pagerduty') await syncRinging().catch((error) => console.error('Ringing failed', error));
+    await alertNewItems(source, state, newItems).catch((error) => console.error('Alert failed', error));
+  });
+  return publishing;
 }
 
 async function pollSource(
