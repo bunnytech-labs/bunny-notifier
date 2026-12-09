@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  // A stable name lets the README link to releases/latest/download/bunny-notifier-chrome.zip.
+  zip: { artifactTemplate: '{{name}}-{{browser}}{{modeSuffix}}.zip' },
   vite: () => ({
     plugins: [tailwindcss()],
   }),

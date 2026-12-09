@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// Run after `wxt build`. Set SCREENSHOTS_DIR to keep screenshots of the popup and settings page.
+// Run after `wxt build`. Set SCREENSHOTS_DIR to keep screenshots of the popup and settings page
+// (pnpm assets writes them to docs/images for the README and the Web Store images).
 const extensionPath = path.resolve(import.meta.dirname, '../.output/chrome-mv3');
 const shotsDir = process.env.SCREENSHOTS_DIR;
 if (shotsDir) mkdirSync(shotsDir, { recursive: true });
@@ -48,6 +49,7 @@ const context = await chromium.launchPersistentContext(userDataDir, {
   headless: true,
   args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   viewport: { width: 1100, height: 900 },
+  deviceScaleFactor: 2,
 });
 
 await context.route('https://mail.google.com/mail/u/*/feed/atom**', (route) => {
@@ -116,7 +118,9 @@ const testButtons = options.getByRole('button', { name: 'Test connection' });
 await testButtons.first().click();
 await options.getByText('alice@example.com: 1 unread').waitFor();
 check('test connection reports the Gmail account', true);
-await screenshot(options, 'options.png', { fullPage: true });
+await options.setViewportSize({ width: 860, height: 760 });
+await options.evaluate(() => window.scrollTo(0, 0));
+await screenshot(options, 'settings.png');
 
 const soundErrors = [];
 options.on('pageerror', (error) => soundErrors.push(error.message));
@@ -159,7 +163,7 @@ check('badge turns red for triggered incident', color3.join(',') === '220,38,38,
 
 // 4. Popup lists items per source; clicking one opens the thread.
 const popup = await context.newPage();
-await popup.setViewportSize({ width: 380, height: 600 });
+await popup.setViewportSize({ width: 380, height: 580 });
 await popup.goto(`chrome-extension://${extensionId}/popup.html`);
 await popup.getByText('Invoice #4411 is ready', { exact: true }).waitFor();
 const text = await popup.locator('main').innerText();
@@ -185,7 +189,7 @@ await context.route('https://mail.google.com/mail/u/*/feed/atom**', (route) => {
   return index === 1 ? route.fulfill({ status: 401, body: 'Unauthorized' }) : route.fulfill({ contentType: 'application/atom+xml', body: feed(index) });
 });
 const errorPopup = await context.newPage();
-await errorPopup.setViewportSize({ width: 380, height: 600 });
+await errorPopup.setViewportSize({ width: 380, height: 580 });
 await errorPopup.goto(`chrome-extension://${extensionId}/popup.html`);
 await errorPopup.getByText('Not signed in to this Gmail account').waitFor();
 check('signed-out account shows a sign-in notice', true);

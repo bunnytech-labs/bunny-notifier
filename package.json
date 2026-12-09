@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm test && pnpm test:e2e",
-    "test:e2e": "wxt build && node e2e/smoke.mjs"
+    "test:e2e": "wxt build && node e2e/smoke.mjs",
+    "assets": "SCREENSHOTS_DIR=docs/images pnpm test:e2e && node scripts/store-assets.mjs",
+    "submit:chrome": "wxt zip && wxt submit --chrome-zip .output/bunny-notifier-chrome.zip"
   },
   "dependencies": {
     "clsx": "^2.1.1",
