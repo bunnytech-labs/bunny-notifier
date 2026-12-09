@@ -1,0 +1,94 @@
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { gmailEntryXml, gmailFeedXml, incident } from '@/test/fixtures';
+import { createGmailSource, createPagerDutySource } from '../sources/sources.factory';
+import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { pollAll } from './poll.service';
+
+const playSoundOffscreen = vi.hoisted(() => vi.fn());
+vi.mock('../alerts/offscreen-audio', () => ({ playSoundOffscreen }));
+
+const gmail = createGmailSource(0);
+const pagerDuty = { ...createPagerDutySource(), apiToken: 'token' };
+
+function serve({ mail, incidents }: { mail: string[]; incidents: ReturnType<typeof incident>[] }) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url.startsWith('https://mail.google.com')
+        ? new Response(gmailFeedXml('me@example.com', mail))
+        : Response.json({ incidents, total: incidents.length }),
+    ),
+  );
+}
+
+const firstMail = gmailEntryXml({ id: 'm1', subject: 'Hello', issued: '2026-12-09T09:00:00Z' });
+const secondMail = gmailEntryXml({ id: 'm2', subject: 'Invoice', issued: '2026-12-09T10:00:00Z' });
+
+describe('pollAll', () => {
+  beforeEach(async () => {
+    fakeBrowser.reset();
+    playSoundOffscreen.mockClear();
+    await settingsItem.setValue({ pollMinutes: 1, sources: [gmail, pagerDuty] });
+  });
+
+  it('stores every source, sets the badge and stays quiet on the first check', async () => {
+    serve({ mail: [firstMail], incidents: [incident({ status: 'acknowledged' })] });
+
+    await pollAll();
+
+    const states = await sourceStatesItem.getValue();
+    expect(states[gmail.id]).toMatchObject({ count: 1, accountLabel: 'me@example.com' });
+    expect(states[pagerDuty.id]).toMatchObject({ count: 1 });
+    expect(await fakeBrowser.action.getBadgeText({})).toBe('2');
+    expect(fakeBrowser.notifications.getAllCreateOptions()).toEqual({});
+    expect(playSoundOffscreen).not.toHaveBeenCalled();
+  });
+
+  it('notifies and plays each source sound for new items only', async () => {
+    serve({ mail: [firstMail], incidents: [] });
+    await pollAll();
+
+    serve({ mail: [secondMail, firstMail], incidents: [incident()] });
+    await pollAll();
+
+    const notifications = fakeBrowser.notifications.getAllCreateOptions();
+    expect(Object.keys(notifications).sort()).toEqual([`${gmail.id}:m2`, `${pagerDuty.id}:PINC1`].sort());
+    expect(notifications[`${gmail.id}:m2`]).toMatchObject({ title: 'Jane Doe', message: 'Invoice', requireInteraction: false });
+    expect(notifications[`${pagerDuty.id}:PINC1`]).toMatchObject({ title: 'Database CPU at 95%', requireInteraction: true, priority: 2 });
+    expect(playSoundOffscreen).toHaveBeenCalledWith(expect.objectContaining({ sound: 'chime' }));
+    expect(playSoundOffscreen).toHaveBeenCalledWith(expect.objectContaining({ sound: 'alarm' }));
+    expect(await fakeBrowser.action.getBadgeText({})).toBe('3');
+  });
+
+  it('keeps the other sources working when one fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.startsWith('https://mail.google.com') ? new Response('', { status: 401 }) : Response.json({ incidents: [incident()], total: 1 }),
+      ),
+    );
+
+    await pollAll();
+
+    const states = await sourceStatesItem.getValue();
+    expect(states[gmail.id]?.error).toBe('Not signed in to this Gmail account');
+    expect(states[pagerDuty.id]?.count).toBe(1);
+    expect(await fakeBrowser.action.getBadgeText({})).toBe('1');
+  });
+
+  it('skips disabled sources and respects desktop alerts being off', async () => {
+    await settingsItem.setValue({
+      pollMinutes: 1,
+      sources: [{ ...gmail, alerts: { ...gmail.alerts, desktop: false } }, { ...pagerDuty, enabled: false }],
+    });
+    serve({ mail: [firstMail], incidents: [] });
+    await pollAll();
+    serve({ mail: [secondMail, firstMail], incidents: [] });
+    await pollAll();
+
+    expect(Object.keys(await sourceStatesItem.getValue())).toEqual([gmail.id]);
+    expect(fakeBrowser.notifications.getAllCreateOptions()).toEqual({});
+    expect(playSoundOffscreen).toHaveBeenCalledTimes(1);
+  });
+});

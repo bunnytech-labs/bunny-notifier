@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@source "../**/*.tsx";
+
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background: #191919;
+  color: rgb(255 255 255 / 0.9);
+}

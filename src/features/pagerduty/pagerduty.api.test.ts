@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPagerDutySource } from '../sources/sources.factory';
+import type { PagerDutySource } from '../sources/sources.types';
+import { incident } from '@/test/fixtures';
+import { fetchPagerDuty, incidentToFeedItem, incidentsUrl } from './pagerduty.api';
+
+
+function source(overrides: Partial<PagerDutySource> = {}): PagerDutySource {
+  return { ...createPagerDutySource(), apiToken: 'secret-token', ...overrides };
+}
+
+const queryOf = (url: string) => new URL(url).searchParams;
+
+describe('incidentsUrl', () => {
+  it('asks for open incidents across all dates', () => {
+    const query = queryOf(incidentsUrl(source()));
+    expect(query.getAll('statuses[]')).toEqual(['triggered', 'acknowledged']);
+    expect(query.get('date_range')).toBe('all');
+    expect(query.getAll('urgencies[]')).toEqual([]);
+  });
+
+  it('applies the filters and region', () => {
+    const url = incidentsUrl(source({ region: 'eu', includeAcknowledged: false, onlyHighUrgency: true }), 'PUSER1');
+    expect(url.startsWith('https://api.eu.pagerduty.com/incidents?')).toBe(true);
+    expect(queryOf(url).getAll('statuses[]')).toEqual(['triggered']);
+    expect(queryOf(url).getAll('urgencies[]')).toEqual(['high']);
+    expect(queryOf(url).getAll('user_ids[]')).toEqual(['PUSER1']);
+  });
+});
+
+describe('incidentToFeedItem', () => {
+  it('marks triggered incidents as urgent', () => {
+    expect(incidentToFeedItem(incident())).toEqual({
+      id: 'PINC1',
+      title: 'Database CPU at 95%',
+      author: 'Billing API',
+      snippet: '#1234 · high urgency',
+      url: 'https://acme.pagerduty.com/incidents/PINC1',
+      timestamp: '2026-12-09T09:30:00Z',
+      urgent: true,
+      status: 'triggered',
+    });
+    expect(incidentToFeedItem(incident({ status: 'acknowledged' })).urgent).toBe(false);
+  });
+});
+
+describe('fetchPagerDuty', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('authenticates with the token and returns the open incidents', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ incidents: [incident()], total: 7 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchPagerDuty(source());
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(init.headers).toEqual({
+      Authorization: 'Token token=secret-token',
+      Accept: 'application/vnd.pagerduty+json;version=2',
+    });
+    expect(result.count).toBe(7);
+    expect(result.homeUrl).toBe('https://acme.pagerduty.com/incidents');
+    expect(result.items[0]?.title).toBe('Database CPU at 95%');
+  });
+
+  it('filters to the token owner for "only mine"', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith('/users/me')
+        ? Response.json({ user: { id: 'PUSER1', email: 'oncall@example.com', name: 'On Call' } })
+        : Response.json({ incidents: [], total: 0 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchPagerDuty(source({ apiToken: 'user-token', onlyMine: true }));
+
+    expect(queryOf(fetchMock.mock.calls[1]![0]).getAll('user_ids[]')).toEqual(['PUSER1']);
+    expect(result.accountLabel).toBe('oncall@example.com');
+    expect(result.homeUrl).toBe('https://app.pagerduty.com/incidents');
+  });
+
+  it('explains token problems', async () => {
+    await expect(fetchPagerDuty(source({ apiToken: ' ' }))).rejects.toThrow('Add a PagerDuty API token');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 401 })));
+    await expect(fetchPagerDuty(source())).rejects.toThrow('PagerDuty rejected the API token');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { message: 'Rate limited' } }, { status: 429 })));
+    await expect(fetchPagerDuty(source())).rejects.toThrow('PagerDuty: Rate limited');
+  });
+});

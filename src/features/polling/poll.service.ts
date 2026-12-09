@@ -1,0 +1,79 @@
+import { browser } from 'wxt/browser';
+import { alertNewItems } from '../alerts/alerts.service';
+import { updateBadge } from '../badge/badge.service';
+import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import type { FeedItem, Source, SourceState } from '../sources/sources.types';
+import { fetchSource } from './fetch-source';
+import { findNewItems, nextBaseline } from './new-items';
+
+export const POLL_ALARM = 'poll';
+const MIN_POLL_MINUTES = 0.5;
+
+interface PollResult {
+  source: Source;
+  state: SourceState;
+  newItems: FeedItem[];
+}
+
+let currentPoll: Promise<void> | undefined;
+let queuedPoll: Promise<void> | undefined;
+
+/** Runs one check of every source; a call during a check queues exactly one more. */
+export function pollAll(): Promise<void> {
+  if (!currentPoll) {
+    currentPoll = runPoll().finally(() => (currentPoll = undefined));
+    return currentPoll;
+  }
+  queuedPoll ??= currentPoll.then(() => {
+    queuedPoll = undefined;
+    return pollAll();
+  });
+  return queuedPoll;
+}
+
+export async function schedulePolling(): Promise<void> {
+  const { pollMinutes } = await settingsItem.getValue();
+  const periodInMinutes = Math.max(MIN_POLL_MINUTES, pollMinutes);
+  const existing = await browser.alarms.get(POLL_ALARM);
+  if (existing?.periodInMinutes === periodInMinutes) return;
+  await browser.alarms.create(POLL_ALARM, { periodInMinutes });
+}
+
+async function runPoll(): Promise<void> {
+  try {
+    const [{ sources }, previousStates] = await Promise.all([settingsItem.getValue(), sourceStatesItem.getValue()]);
+    const enabled = sources.filter((source) => source.enabled);
+    const results = await Promise.all(enabled.map((source) => pollSource(source, previousStates[source.id])));
+
+    await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
+    await updateBadge(results.map(({ state }) => state));
+    await Promise.all(results.map(({ source, state, newItems }) => alertNewItems(source, state, newItems)));
+  } catch (error) {
+    console.error('Poll failed', error);
+  }
+}
+
+async function pollSource(source: Source, previous?: SourceState): Promise<PollResult> {
+  try {
+    const result = await fetchSource(source);
+    return {
+      source,
+      newItems: findNewItems(result.items, previous?.baseline),
+      state: { ...result, lastChecked: Date.now(), baseline: nextBaseline(result.items, previous?.baseline) },
+    };
+  } catch (error) {
+    return {
+      source,
+      newItems: [],
+      state: {
+        items: [],
+        count: 0,
+        homeUrl: previous?.homeUrl,
+        accountLabel: previous?.accountLabel,
+        baseline: previous?.baseline,
+        lastChecked: Date.now(),
+        error: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}

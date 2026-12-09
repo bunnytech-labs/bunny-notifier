@@ -1,0 +1,28 @@
+import type { Baseline, FeedItem } from '../sources/sources.types';
+
+const MAX_SEEN_IDS = 500;
+
+/**
+ * Items worth an alert: never seen before and newer than anything seen so far.
+ * The time check keeps old unread mail that scrolls into the feed from alerting.
+ * Without a baseline (first check) nothing is new, so installing does not flood.
+ */
+export function findNewItems(items: FeedItem[], baseline?: Baseline): FeedItem[] {
+  if (!baseline) return [];
+  const seen = new Set(baseline.seenIds);
+  return items.filter((item) => !seen.has(item.id) && isNewerThan(item, baseline.watermark));
+}
+
+export function nextBaseline(items: FeedItem[], previous?: Baseline): Baseline {
+  const seenIds = [...new Set([...items.map((item) => item.id), ...(previous?.seenIds ?? [])])];
+  const itemTimes = items.map((item) => Date.parse(item.timestamp)).filter(Number.isFinite);
+  return {
+    seenIds: seenIds.slice(0, MAX_SEEN_IDS),
+    watermark: Math.max(previous?.watermark ?? 0, ...itemTimes),
+  };
+}
+
+function isNewerThan(item: FeedItem, watermark: number): boolean {
+  const time = Date.parse(item.timestamp);
+  return Number.isNaN(time) || time > watermark;
+}
