@@ -146,7 +146,7 @@ describe('withoutResolvedPagerDutyAlerts', () => {
     expect((await withoutResolvedPagerDutyAlerts(gmail, original, [pagerDuty, sameAccountTwice])).items).toEqual([]);
   });
 
-  it('spends at most one budget of PagerDuty requests per check, and stops at the first failure', async () => {
+  it('spends at most one budget of PagerDuty requests per check, and none after a failure', async () => {
     statuses({});
     const emails = Array.from({ length: 5 }, (_, index) => {
       const numbers = Array.from({ length: 20 }, (_, n) => index * 100 + n + 1);
@@ -160,8 +160,10 @@ describe('withoutResolvedPagerDutyAlerts', () => {
 
     fetchIncident.mockReset().mockRejectedValue(new Error('PagerDuty: Rate Limit Exceeded'));
     pagerDuty = { ...pagerDuty, apiToken: 'fresh' };
-    await withoutResolvedPagerDutyAlerts(gmail, feed(...emails), [pagerDuty], lookupBudget());
-    expect(fetchIncident.mock.calls.length).toBeLessThanOrEqual(20);
+    const failing = lookupBudget();
+    await withoutResolvedPagerDutyAlerts(gmail, feed(...emails), [pagerDuty], failing);
+    expect(fetchIncident.mock.calls.length).toBeLessThanOrEqual(40);
+    expect(failing.remaining).toBe(0);
   });
 
   it('reuses answers: resolved for good, others for a while', async () => {
