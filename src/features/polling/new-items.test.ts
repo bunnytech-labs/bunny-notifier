@@ -41,13 +41,28 @@ describe('nextBaseline', () => {
     const first = nextBaseline([noon]);
     const second = nextBaseline([], first);
     expect(second.watermark).toBe(Date.parse(noon.timestamp));
-    expect(second.seenIds).toEqual(['b']);
+    expect(second.seenIds).toEqual(['b@2026-12-09T12:00:00Z']);
   });
 
   it('caps the remembered ids, newest first', () => {
     const many = Array.from({ length: 600 }, (_, index) => item(`id-${index}`, '2026-12-09T09:00:00Z'));
     const baseline = nextBaseline(many);
     expect(baseline.seenIds).toHaveLength(500);
-    expect(baseline.seenIds[0]).toBe('id-0');
+    expect(baseline.seenIds[0]).toBe('id-0@2026-12-09T09:00:00Z');
+  });
+
+  it('does not let one item dated far ahead silence the ones after it', () => {
+    const now = Date.parse('2026-12-09T12:30:00Z');
+    const future = item('future', '2099-01-01T00:00:00Z');
+    const baseline = nextBaseline([future, noon], nextBaseline([noon], undefined, now), now);
+    const later = item('later', '2026-12-09T12:38:00Z');
+    expect(findNewItems([later, future, noon], baseline)).toEqual([later]);
+    expect(nextBaseline([], { seenIds: [], watermark: Date.parse('2099-01-01T00:00:00Z') }, now).watermark).toBe(now + 10 * 60_000);
+  });
+
+  it('reports a conversation again when it gains a newer message under the same id', () => {
+    const baseline = nextBaseline([morning]);
+    const grown = item('a', '2026-12-09T09:30:00Z');
+    expect(findNewItems([grown], baseline)).toEqual([grown]);
   });
 });

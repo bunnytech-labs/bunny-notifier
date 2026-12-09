@@ -16,13 +16,19 @@ export async function rememberHandled(sourceId: string, itemIds: string[], now =
   await handledItemsItem.setValue({ ...handled, [sourceId]: forSource });
 }
 
-/** Drops recently handled items from a fetch result, and from its count. */
+/**
+ * Drops recently handled items from a fetch result, and from its count. A Gmail conversation that gained
+ * a message after it was handled keeps its id but not its time, so it shows again.
+ */
 export function withoutHandled(
   result: FetchResult,
   handled: Record<string, number> = {},
   now = Date.now(),
 ): FetchResult {
-  const hidden = result.items.filter((item) => now - (handled[item.id] ?? -Infinity) < HIDE_FOR_MS);
+  const hidden = result.items.filter((item) => {
+    const handledAt = Object.hasOwn(handled, item.id) ? handled[item.id]! : -Infinity;
+    return now - handledAt < HIDE_FOR_MS && !(Date.parse(item.timestamp) > handledAt);
+  });
   if (hidden.length === 0) return result;
   const hiddenIds = new Set(hidden.map((item) => item.id));
   return {

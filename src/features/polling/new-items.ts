@@ -12,12 +12,17 @@ const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 export function findNewItems(items: FeedItem[], baseline?: Baseline): FeedItem[] {
   if (!baseline) return [];
   const seen = new Set(baseline.seenIds);
-  return items.filter((item) => !seen.has(item.id) && isNewerThan(item, baseline.watermark));
+  return items.filter((item) => !seen.has(seenKey(item)) && isNewerThan(item, baseline.watermark));
+}
+
+/** An item as last seen: a Gmail conversation that gains a message keeps its id but not its time, so it counts as new. */
+function seenKey(item: FeedItem): string {
+  return `${item.id}@${item.timestamp}`;
 }
 
 /** One item dated in the future must not silence every later one, so such times don't raise the watermark. */
 export function nextBaseline(items: FeedItem[], previous?: Baseline, now = Date.now()): Baseline {
-  const seenIds = [...new Set([...items.map((item) => item.id), ...(previous?.seenIds ?? [])])];
+  const seenIds = [...new Set([...items.map(seenKey), ...(previous?.seenIds ?? [])])];
   const latestTrusted = now + MAX_CLOCK_SKEW_MS;
   const itemTimes = items.map((item) => Date.parse(item.timestamp)).filter((time) => Number.isFinite(time) && time <= latestTrusted);
   return {

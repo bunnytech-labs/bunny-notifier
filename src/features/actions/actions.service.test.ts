@@ -122,6 +122,15 @@ describe('withoutHandled', () => {
     expect(visible.items.map((entry) => entry.id)).toEqual(['b', 'c']);
     expect(visible.count).toBe(29);
   });
+
+  it('shows a conversation again once it gains a message after it was handled', () => {
+    const now = Date.parse('2026-12-09T10:00:00Z');
+    const grown = { ...item('a'), timestamp: '2026-12-09T09:59:30Z' };
+    const result = { items: [grown], count: 1, homeUrl: 'https://mail.google.com' };
+
+    expect(withoutHandled(result, { a: now - 60_000 }, now).items).toEqual([grown]);
+    expect(withoutHandled(result, { constructor: now }, now).items).toEqual([grown]);
+  });
 });
 
 describe('Done on an incident', () => {

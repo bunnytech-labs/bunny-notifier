@@ -45,7 +45,7 @@ export async function markAllRead(sourceId: string): Promise<BackgroundResponse>
       const handled = (await handledItemsItem.getValue())[sourceId] ?? {};
       const feed = await fetchGmailFeed(source.accountIndex, source.label);
       const pending = feed.items.filter(
-        (item) => item.threadId && !(item.id in handled) && Date.parse(item.timestamp) <= newestShown,
+        (item) => item.threadId && !Object.hasOwn(handled, item.id) && Date.parse(item.timestamp) <= newestShown,
       );
       if (pending.length === 0) break;
       await runGmailAction(source.accountIndex, 'markRead', pending.map((item) => item.threadId!));
