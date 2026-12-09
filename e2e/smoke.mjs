@@ -232,7 +232,9 @@ check('popup shows both Gmail accounts and PagerDuty', expected.every((t) => tex
 check('popup decodes entities in snippets', text.includes("'quoted' …"));
 check("the resolved incident's reminder is not listed", !text.includes('[PagerDuty ALERT]'));
 await popup.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
+// Show the list from the top, with Done on the triggered incident; hovering a lower row would scroll it.
+await popup.locator('main').evaluate((main) => { main.scrollTop = 0; });
+await popup.getByText('Checkout error rate above 5%', { exact: true }).hover();
 await popup.waitForTimeout(300); // let hover colour transitions settle
 await screenshot(popup.locator('#app > div'), 'popup.png');
 

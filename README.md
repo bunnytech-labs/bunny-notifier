@@ -11,7 +11,7 @@ Open this to install it, set it up, or work on it.</p>
   · Chrome Web Store: soon
 </p>
 
-<img src="store/screenshot-1-popup.png" alt="The Bunny Notifier popup open under its toolbar icon, listing mail from two Gmail accounts and PagerDuty incidents">
+<img src="docs/images/screenshot-1-popup.png" alt="The Bunny Notifier popup open under its toolbar icon, listing mail from two Gmail accounts and PagerDuty incidents">
 
 ## ✨ Features
 
@@ -27,8 +27,8 @@ Open this to install it, set it up, or work on it.</p>
 - 🔒 **Private**: no servers, no tracking, see [PRIVACY.md](PRIVACY.md)
 
 <p>
-  <img src="store/screenshot-2-notifications.png" width="49%" alt="Desktop notifications for a new incident and a new email">
-  <img src="store/screenshot-3-settings.png" width="49%" alt="The settings page">
+  <img src="docs/images/screenshot-2-notifications.png" width="49%" alt="Desktop notifications for a new incident and a new email">
+  <img src="docs/images/screenshot-3-settings.png" width="49%" alt="The settings page">
 </p>
 
 ## 📦 Install
