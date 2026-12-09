@@ -11,6 +11,8 @@ export default defineConfig({
   }),
   manifest: {
     name: 'Bunny Notifier',
+    // runtime.getContexts (offscreen sound) needs 116, Object.groupBy 117.
+    minimum_chrome_version: '117',
     description: 'Unread Gmail and open PagerDuty incidents in your toolbar, with sounds and desktop notifications',
     // unlimitedStorage: custom sound files must never crowd out the checks' state, or alerts would stop.
     permissions: ['storage', 'unlimitedStorage', 'alarms', 'notifications', 'offscreen', 'cookies', 'webRequest', 'webRequestAuthProvider'],

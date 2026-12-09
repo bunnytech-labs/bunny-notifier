@@ -1,5 +1,9 @@
 import { storage } from '#imports';
 import type { FetchResult } from '../sources/sources.types';
+import { createQueue } from '@/utils/queue';
+
+/** Hides are added and expired one change at a time, so two sources hiding at once keep both. */
+const inOrder = createQueue();
 
 /** Gmail's feed can keep listing archived or read mail for a while, so handled items stay hidden this long. */
 const HIDE_FOR_MS = 15 * 60_000;
@@ -9,11 +13,13 @@ export const handledItemsItem = storage.defineItem<Record<string, Record<string,
   fallback: {},
 });
 
-export async function rememberHandled(sourceId: string, itemIds: string[], now = Date.now()): Promise<void> {
-  const handled = await handledItemsItem.getValue();
-  const forSource = { ...handled[sourceId] };
-  for (const id of itemIds) forSource[id] = now;
-  await handledItemsItem.setValue({ ...handled, [sourceId]: forSource });
+export function rememberHandled(sourceId: string, itemIds: string[], now = Date.now()): Promise<void> {
+  return inOrder(async () => {
+    const handled = await handledItemsItem.getValue();
+    const forSource = { ...handled[sourceId] };
+    for (const id of itemIds) forSource[id] = now;
+    await handledItemsItem.setValue({ ...handled, [sourceId]: forSource });
+  });
 }
 
 /**
@@ -38,7 +44,11 @@ export function withoutHandled(
   };
 }
 
-export async function forgetExpiredHandled(now = Date.now()): Promise<void> {
+export function forgetExpiredHandled(now = Date.now()): Promise<void> {
+  return inOrder(() => forgetExpired(now));
+}
+
+async function forgetExpired(now: number): Promise<void> {
   const handled = await handledItemsItem.getValue();
   const kept = Object.fromEntries(
     Object.entries(handled)

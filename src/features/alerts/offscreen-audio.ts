@@ -44,14 +44,17 @@ async function hasOffscreenDocument(): Promise<boolean> {
   return contexts.length > 0;
 }
 
-async function ensureOffscreenDocument(): Promise<void> {
+/** One check-and-create at a time: two callers racing would both create, and Chrome rejects the second. */
+function ensureOffscreenDocument(): Promise<void> {
+  creatingDocument ??= createOffscreenDocument().finally(() => (creatingDocument = undefined));
+  return creatingDocument;
+}
+
+async function createOffscreenDocument(): Promise<void> {
   if (await hasOffscreenDocument()) return;
-  creatingDocument ??= browser.offscreen
-    .createDocument({
-      url: OFFSCREEN_PATH,
-      reasons: [browser.offscreen.Reason.AUDIO_PLAYBACK],
-      justification: 'Play notification sounds for new mail and incidents',
-    })
-    .finally(() => (creatingDocument = undefined));
-  await creatingDocument;
+  await browser.offscreen.createDocument({
+    url: OFFSCREEN_PATH,
+    reasons: [browser.offscreen.Reason.AUDIO_PLAYBACK],
+    justification: 'Play notification sounds for new mail and incidents',
+  });
 }
