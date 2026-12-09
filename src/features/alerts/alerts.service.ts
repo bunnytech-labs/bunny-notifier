@@ -2,6 +2,7 @@ import { browser, type Browser } from 'wxt/browser';
 import { storage } from '#imports';
 import { sourceDisplayName } from '../sources/sources.factory';
 import type { FeedItem, Source, SourceState } from '../sources/sources.types';
+import { openTabNextToCurrent } from '../../utils/open-tab';
 import { isSafeUrl } from '../../utils/safe-url';
 import { playSoundOffscreen } from './offscreen-audio';
 
@@ -93,7 +94,7 @@ async function rememberNotification(id: string, url: string | undefined): Promis
 
 async function openNotification(id: string): Promise<void> {
   const url = (await notificationUrlsItem.getValue())[id];
-  if (isSafeUrl(url)) await browser.tabs.create({ url });
+  await openTabNextToCurrent(url);
   await browser.notifications.clear(id);
   await forgetNotification(id);
 }

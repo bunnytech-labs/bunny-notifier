@@ -28,6 +28,14 @@ export interface GmailSource extends SourceBase {
   accountIndex: number;
   /** Empty for the inbox, or a feed label such as ^iim or ^sq_ig_i_personal. */
   label: string;
+  /** The button on each email in the popup; archive when unset. */
+  quickAction?: GmailQuickAction;
+}
+
+export type GmailQuickAction = 'archive' | 'markRead';
+
+export function quickActionOf(source: GmailSource): GmailQuickAction {
+  return source.quickAction ?? 'archive';
 }
 
 export type PagerDutyRegion = 'us' | 'eu';
@@ -55,6 +63,8 @@ export interface FeedItem {
   timestamp: string;
   urgent: boolean;
   status?: string;
+  /** Gmail's hex thread id, used to archive the thread. */
+  threadId?: string;
 }
 
 export interface FetchResult {

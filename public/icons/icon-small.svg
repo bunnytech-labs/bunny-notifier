@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#bg)"/>
+  <!-- simplified for 16px: no face or waves -->
+  <!-- ears -->
+  <ellipse cx="12.6" cy="7.4" rx="2.3" ry="4.6" fill="#FFFFFF" transform="rotate(-14 12.6 7.4)"/>
+  <ellipse cx="12.6" cy="7.4" rx="1.1" ry="3" fill="#FFC0CB" opacity="0.7" transform="rotate(-14 12.6 7.4)"/>
+  <ellipse cx="19.4" cy="7.4" rx="2.3" ry="4.6" fill="#FFFFFF" transform="rotate(14 19.4 7.4)"/>
+  <ellipse cx="19.4" cy="7.4" rx="1.1" ry="3" fill="#FFC0CB" opacity="0.7" transform="rotate(14 19.4 7.4)"/>
+  <!-- bell body -->
+  <path d="M16 10.4c-3.9 0-6.6 3-6.6 6.9v3.7l-1.7 2.3c-.45.6 0 1.4.75 1.4h15.1c.75 0 1.2-.8.75-1.4l-1.7-2.3v-3.7c0-3.9-2.7-6.9-6.6-6.9z" fill="#FFFFFF"/>
+  <!-- clapper -->
+  <circle cx="16" cy="26.4" r="1.7" fill="#FFFFFF"/>
+</svg>

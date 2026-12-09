@@ -1,0 +1,71 @@
+import { updateBadge } from '../badge/badge.service';
+import { fetchGmailFeed } from '../gmail/gmail.feed';
+import { runGmailAction } from '../gmail/gmail.actions';
+import type { BackgroundResponse } from '../messaging';
+import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
+import { quickActionOf, type GmailSource } from '../sources/sources.types';
+import { handledItemsItem, rememberHandled } from './handled.storage';
+
+const MAX_MARK_ALL_ROUNDS = 10;
+
+/** Runs the account's row action (archive or mark as read) on one email. */
+export async function runQuickAction(sourceId: string, itemId: string): Promise<BackgroundResponse> {
+  const source = await findGmailSource(sourceId);
+  const item = (await sourceStatesItem.getValue())[sourceId]?.items.find((candidate) => candidate.id === itemId);
+  if (!source || !item?.threadId) return { ok: false, error: 'This item cannot be changed from here' };
+
+  return reportFailure(async () => {
+    if (quickActionOf(source) === 'archive') await runGmailAction(source.accountIndex, 'archive', [item.threadId!]);
+    await runGmailAction(source.accountIndex, 'markRead', [item.threadId!]);
+    await hideItems(sourceId, [itemId]);
+  });
+}
+
+/** Marks every unread email of the account as read, 20 at a time as the feed lists them. */
+export async function markAllRead(sourceId: string): Promise<BackgroundResponse> {
+  const source = await findGmailSource(sourceId);
+  if (!source) return { ok: false, error: 'Only Gmail accounts can be marked as read' };
+
+  return reportFailure(async () => {
+    for (let round = 0; round < MAX_MARK_ALL_ROUNDS; round++) {
+      const handled = (await handledItemsItem.getValue())[sourceId] ?? {};
+      const feed = await fetchGmailFeed(source.accountIndex, source.label);
+      const pending = feed.items.filter((item) => item.threadId && !(item.id in handled));
+      if (pending.length === 0) break;
+      await runGmailAction(source.accountIndex, 'markRead', pending.map((item) => item.threadId!));
+      await hideItems(sourceId, pending.map((item) => item.id));
+    }
+  });
+}
+
+async function findGmailSource(sourceId: string): Promise<GmailSource | undefined> {
+  const { sources } = await settingsItem.getValue();
+  const source = sources.find((candidate) => candidate.id === sourceId);
+  return source?.kind === 'gmail' ? source : undefined;
+}
+
+/** Hides handled items now, without waiting for the next check or for Gmail's feed to catch up. */
+async function hideItems(sourceId: string, itemIds: string[]): Promise<void> {
+  await rememberHandled(sourceId, itemIds);
+  const states = await sourceStatesItem.getValue();
+  const state = states[sourceId];
+  if (!state) return;
+
+  const ids = new Set(itemIds);
+  const removed = state.items.filter((item) => ids.has(item.id)).length;
+  const next = {
+    ...states,
+    [sourceId]: { ...state, items: state.items.filter((item) => !ids.has(item.id)), count: Math.max(0, state.count - removed) },
+  };
+  await sourceStatesItem.setValue(next);
+  await updateBadge(Object.values(next));
+}
+
+async function reportFailure(work: () => Promise<void>): Promise<BackgroundResponse> {
+  try {
+    await work();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}

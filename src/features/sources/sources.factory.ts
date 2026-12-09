@@ -11,6 +11,7 @@ export function createGmailSource(accountIndex = 0, name = ''): GmailSource {
     enabled: true,
     accountIndex,
     label: '',
+    quickAction: 'archive',
     alerts: { ...GMAIL_ALERTS },
   };
 }

@@ -56,6 +56,21 @@ await context.route('https://mail.google.com/mail/u/*/feed/atom**', (route) => {
   const index = Number(route.request().url().match(/\/u\/(\d+)\//)[1]);
   route.fulfill({ contentType: 'application/atom+xml', body: feed(index) });
 });
+// Gmail's action endpoint: GET serves the page holding ID_KEY, POST takes archive / mark-read requests.
+const gmailActions = [];
+await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/s\//, (route) => {
+  const request = route.request();
+  if (request.method() !== 'POST') return route.fulfill({ contentType: 'text/html', body: `<script>var ID_KEY = "ik-test";</script>` });
+  const url = new URL(request.url());
+  const sjr = JSON.parse(new URLSearchParams(request.postData() ?? '').get('s_jr')
+    ?? request.postData().match(/name="s_jr"\r\n\r\n([\s\S]*?)\r\n--/)[1]);
+  gmailActions.push({ account: Number(url.pathname.split('/')[3]), ik: url.searchParams.get('ik'), at: url.searchParams.get('at'),
+    operations: sjr[1].filter((op) => Array.isArray(op[3])).map((op) => ({ code: op[3][1], thread: op[3][2] })) });
+  return route.fulfill({ body: `)]}'\n40&[null,[[null,null,null,[null,1]]]]` });
+});
+await context.addCookies([0, 1].map((index) => ({
+  name: 'GMAIL_AT', value: `at-${index}`, domain: 'mail.google.com', path: `/mail/u/${index}/`, secure: true,
+})));
 await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/$/, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Gmail</h1>' }));
 await context.route('https://api.pagerduty.com/incidents**', (route) => {
   pagerDutyAuth = route.request().headers()['authorization'];
@@ -94,7 +109,7 @@ check('poll alarm scheduled', alarm?.periodInMinutes === 1, JSON.stringify(alarm
 // 2. Add PagerDuty through the settings page.
 const options = await context.newPage();
 await options.goto(`chrome-extension://${extensionId}/options.html`);
-await options.getByText('All changes saved.').waitFor();
+await options.getByText('Bunny Notifier', { exact: true }).waitFor();
 await sw(async () => {
   const { settings } = await chrome.storage.local.get('settings');
   settings.sources[0].name = 'Alice (personal)';
@@ -102,11 +117,12 @@ await sw(async () => {
 });
 await options.locator('input[value="Alice (personal)"]').waitFor({ timeout: 5000 });
 check('untouched settings page picks up outside changes',
-  await options.getByText('All changes saved.').isVisible());
+  !(await options.getByText('Unsaved changes').isVisible()));
 await options.getByRole('button', { name: 'Add PagerDuty' }).click();
 await options.getByPlaceholder('u+xxxxxxxxxxxxxxxx').fill('pd-test-token');
+await options.getByText('Unsaved changes').waitFor();
 await options.getByRole('button', { name: 'Save' }).click();
-await options.getByText('All changes saved.').waitFor();
+await options.getByText('Unsaved changes').waitFor({ state: 'hidden' });
 const badge2 = await waitFor('badge with PagerDuty', async () => {
   const text = await sw(() => chrome.action.getBadgeText({}));
   return text === '2' ? text : undefined;
@@ -163,38 +179,90 @@ check('badge turns red for triggered incident', color3.join(',') === '220,38,38,
 
 // 4. Popup lists items per source; clicking one opens the thread.
 const popup = await context.newPage();
-await popup.setViewportSize({ width: 380, height: 580 });
+await popup.setViewportSize({ width: 440, height: 600 });
 await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-await popup.getByText('Invoice #4411 is ready', { exact: true }).waitFor();
+const toggles = popup.locator('button[aria-expanded]');
+await toggles.first().waitFor();
+check('accounts start collapsed', (await toggles.count()) === 3
+  && (await popup.locator('button[aria-expanded="true"]').count()) === 0
+  && !(await popup.getByText('Invoice #4411 is ready', { exact: true }).count()));
+for (let index = 0; index < 3; index++) await toggles.nth(index).click();
+await popup.locator('button[aria-expanded="true"]').nth(2).waitFor();
+await popup.getByText('Checkout error rate above 5%').waitFor();
 const text = await popup.locator('main').innerText();
-check('popup shows both Gmail accounts and PagerDuty',
-  ['alice@example.com', 'bob@example.com', 'PagerDuty', 'Checkout error rate above 5%', 'Deploy finished'].every((t) => text.includes(t)));
+const expected = ['alice@example.com', 'bob@example.com', 'PagerDuty', 'Checkout error rate above 5%', 'Deploy finished'];
+check('popup shows both Gmail accounts and PagerDuty', expected.every((t) => text.includes(t)),
+  expected.filter((t) => !text.includes(t)).map((t) => `missing ${t}`).join(', '));
 check('popup decodes entities in snippets', text.includes("'quoted' …"));
+await popup.getByText('Invoice #4411 is ready', { exact: true }).hover();
 await screenshot(popup, 'popup.png');
 
+// Archive an email: Gmail gets archive + mark-read, the row and the badge drop at once.
+await popup.getByRole('button', { name: 'Archive' }).first().click();
+await popup.getByText('Invoice #4411 is ready', { exact: true }).waitFor({ state: 'detached' });
+const archived = gmailActions.flatMap((request) => request.operations.map((op) => ({ ...op, account: request.account, at: request.at })));
+check('archive asks Gmail to archive and mark the thread read',
+  JSON.stringify(archived) === JSON.stringify([{ code: 1, thread: 'm2hex', account: 0, at: 'at-0' }, { code: 3, thread: 'm2hex', account: 0, at: 'at-0' }])
+  && gmailActions.every((request) => request.ik === 'ik-test'), JSON.stringify(archived));
+check('archiving lowers the badge', (await sw(() => chrome.action.getBadgeText({}))) === '4');
+
+// Gmail's feed still lists the archived thread for a while; it stays hidden.
+await popup.getByRole('button', { name: 'Check now' }).click();
+await popup.waitForTimeout(800);
+check('archived email stays hidden while the feed catches up',
+  !(await popup.getByText('Invoice #4411 is ready', { exact: true }).count()) && (await sw(() => chrome.action.getBadgeText({}))) === '4');
+
+// Mark all as read asks first, then marks every listed email of that account.
+gmailActions.length = 0;
+const bobHeader = popup.locator('header', { hasText: 'bob@example.com' });
+await bobHeader.getByRole('button', { name: 'Mark all as read' }).click();
+await bobHeader.getByRole('button', { name: 'Mark 1 as read' }).click();
+await popup.getByText('Deploy finished', { exact: true }).waitFor({ state: 'detached' });
+check('mark all as read marks the account read',
+  JSON.stringify(gmailActions.map((request) => [request.account, request.operations])) === JSON.stringify([[1, [{ code: 3, thread: 'm3hex' }]]]),
+  JSON.stringify(gmailActions.map((request) => [request.account, request.operations])));
+check('mark all as read lowers the badge', (await sw(() => chrome.action.getBadgeText({}))) === '3');
+
+await popup.bringToFront();
+// Here the popup is itself a tab, so it is the current tab; window.close() then removes it.
+const current = await popup.evaluate(async () => {
+  const tab = await chrome.tabs.getCurrent();
+  const siblings = await chrome.tabs.query({ windowId: tab.windowId });
+  return { id: tab.id, index: tab.index, windowId: tab.windowId, tabIds: siblings.map((sibling) => sibling.id) };
+});
 const [opened] = await Promise.all([
   context.waitForEvent('page'),
-  popup.getByText('Invoice #4411 is ready', { exact: true }).click(),
+  popup.getByText('Lunch on Friday?', { exact: true }).click(),
 ]);
+await popup.waitForEvent('close', { timeout: 2000 }).catch(() => {});
 await opened.waitForLoadState().catch(() => {});
+// Closing the popup tab clears openerTabId, and Chrome hides the sign-in page's URL, so the new tab is the one not there before.
+const windowTabs = await sw((windowId) => chrome.tabs.query({ windowId }).then((tabs) => tabs.map(({ id, index }) => ({ id, index }))),
+  current.windowId);
+const placed = windowTabs.find((tab) => !current.tabIds.includes(tab.id));
+const expectedIndex = popup.isClosed() ? current.index : current.index + 1;
+check('the thread opens right after the current tab', placed?.index === expectedIndex,
+  `current tab ${current.index}, new tab ${placed?.index ?? 'not in the same window'}`);
 // Extension-created tabs skip Playwright routing, so real Gmail redirects to sign-in; the redirect keeps the target.
 const landed = new URL(opened.url());
 const target = landed.host === 'mail.google.com' ? `${landed.origin}${landed.pathname}` : landed.searchParams.get('continue');
-check('clicking an email opens its thread', target === 'https://mail.google.com/mail/u/0/' && landed.hash === '#inbox/m2hex', `${target}${landed.hash}`);
+check('clicking an email opens its thread', target === 'https://mail.google.com/mail/u/0/' && landed.hash === '#inbox/m1hex', `${target}${landed.hash}`);
 
 // 5. A signed-out account shows an error without breaking the others.
 await context.unroute('https://mail.google.com/mail/u/*/feed/atom**');
 await context.route('https://mail.google.com/mail/u/*/feed/atom**', (route) => {
   const index = Number(route.request().url().match(/\/u\/(\d+)\//)[1]);
-  return index === 1 ? route.fulfill({ status: 401, body: 'Unauthorized' }) : route.fulfill({ contentType: 'application/atom+xml', body: feed(index) });
+  return index === 1 ? route.fulfill({ status: 401, headers: { 'WWW-Authenticate': 'BASIC realm="mail.google.com"' }, body: 'Unauthorized' }) : route.fulfill({ contentType: 'application/atom+xml', body: feed(index) });
 });
 const errorPopup = await context.newPage();
-await errorPopup.setViewportSize({ width: 380, height: 580 });
+await errorPopup.setViewportSize({ width: 440, height: 600 });
 await errorPopup.goto(`chrome-extension://${extensionId}/popup.html`);
 await errorPopup.getByText('Not signed in to this Gmail account').waitFor();
+await errorPopup.getByText('Lunch on Friday?', { exact: true }).waitFor({ timeout: 5000 });
+check('opened accounts stay open next time', true);
 check('signed-out account shows a sign-in notice', true);
 const badge4 = await sw(() => chrome.action.getBadgeText({}));
-check('badge drops only the failing account', badge4 === '4', `badge "${badge4}"`);
+check('badge drops only the failing account', badge4 === '3', `badge "${badge4}"`);
 await screenshot(errorPopup, 'popup-signed-out.png');
 
 await context.close();

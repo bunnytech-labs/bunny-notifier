@@ -108,6 +108,7 @@ function toFeedItem(entry: GmailEntry, accountIndex: number): FeedItem {
     url: gmailThreadUrl(accountIndex, link),
     timestamp: text(entry.issued) || text(entry.modified),
     urgent: false,
+    threadId: readMessageId(link) ?? undefined,
   };
 }
 

@@ -1,13 +1,12 @@
 import clsx from 'clsx';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-blue-600 text-white hover:bg-blue-500',
-  secondary: 'bg-white/8 text-white/85 hover:bg-white/12',
-  ghost: 'text-white/60 hover:bg-white/8 hover:text-white/90',
-  danger: 'text-red-300/80 hover:bg-red-500/15 hover:text-red-200',
+  primary: 'bg-accent text-white shadow-sm hover:bg-accent-hover',
+  secondary: 'border border-line-strong bg-raised text-fg hover:bg-[#1f2024]',
+  ghost: 'text-fg-muted hover:bg-hover hover:text-fg',
 };
 
 export function Button({
@@ -19,7 +18,7 @@ export function Button({
     <button
       type="button"
       className={clsx(
-        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-3.5',
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -35,7 +34,7 @@ export function IconButton({ label, className, ...props }: ButtonHTMLAttributes<
       aria-label={label}
       title={label}
       className={clsx(
-        'inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-white/60 transition-colors hover:bg-white/8 hover:text-white/90 disabled:opacity-40',
+        'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-30 [&_svg]:size-4',
         className,
       )}
       {...props}
@@ -43,68 +42,60 @@ export function IconButton({ label, className, ...props }: ButtonHTMLAttributes<
   );
 }
 
-export function Toggle({
+export function Switch({
   checked,
   onChange,
   label,
-  hint,
   disabled,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
-  hint?: string;
   disabled?: boolean;
 }) {
   return (
-    <label className={clsx('flex items-start gap-3', disabled ? 'opacity-40' : 'cursor-pointer')}>
-      <input
-        type="checkbox"
-        role="switch"
-        className="peer sr-only"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={clsx(
+        'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
+        checked ? 'bg-accent' : 'bg-line-strong',
+      )}
+    >
       <span
-        aria-hidden
         className={clsx(
-          'relative mt-0.5 inline-block h-5 w-9 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400',
-          checked ? 'bg-blue-600' : 'bg-white/15',
+          'absolute left-0.5 size-3 rounded-full bg-white shadow transition-transform',
+          checked && 'translate-x-3',
         )}
-      >
-        <span
-          className={clsx(
-            'absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform',
-            checked && 'translate-x-4',
-          )}
-        />
-      </span>
-      <span className="text-sm">
-        <span className="text-white/85">{label}</span>
-        {hint && <span className="block text-xs text-white/45">{hint}</span>}
-      </span>
-    </label>
+      />
+    </button>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+/** A Linear-style settings row: label and hint on the left, the control on the right. */
+export function SettingRow({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="text-white/60">{label}</span>
-      {children}
-      {hint && <span className="text-xs text-white/40">{hint}</span>}
-    </label>
+    <div className="flex min-h-12 items-center gap-6 px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium text-fg">{label}</div>
+        {hint && <div className="mt-0.5 text-xs text-fg-subtle">{hint}</div>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </div>
   );
 }
 
 const CONTROL_CLASS =
-  'w-full rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-white/90 outline-none placeholder:text-white/25 focus:border-blue-500';
+  'h-7 rounded-md border border-line-strong bg-panel px-2 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-subtle hover:border-white/20 focus:border-accent';
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={clsx(CONTROL_CLASS, className)} {...props} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={clsx(CONTROL_CLASS, 'cursor-pointer', className)} {...props} />;
+  return <select className={clsx(CONTROL_CLASS, 'cursor-pointer pr-7', className)} {...props} />;
 }

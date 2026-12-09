@@ -3,7 +3,8 @@ import { registerNotificationHandlers } from '@/features/alerts';
 import { detectGmailAccounts } from '@/features/gmail';
 import { POLL_ALARM, pollAll, schedulePolling } from '@/features/polling';
 import { createGmailSource, settingsItem } from '@/features/sources';
-import { isBackgroundRequest } from '@/features/messaging';
+import { markAllRead, runQuickAction } from '@/features/actions';
+import { isBackgroundRequest, type BackgroundRequest, type BackgroundResponse } from '@/features/messaging';
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(({ reason }) => {
@@ -15,15 +16,28 @@ export default defineBackground(() => {
   });
   settingsItem.watch(() => void startPolling());
   registerNotificationHandlers();
+  cancelGmailPasswordPrompts();
 
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!isBackgroundRequest(message)) return false;
-    pollAll().then(() => sendResponse({ ok: true }));
+    handleRequest(message).then(sendResponse);
     return true;
   });
 
   void schedulePolling();
 });
+
+async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse> {
+  switch (request.type) {
+    case 'poll-now':
+      await pollAll();
+      return { ok: true };
+    case 'quick-action':
+      return runQuickAction(request.sourceId, request.itemId);
+    case 'mark-all-read':
+      return markAllRead(request.sourceId);
+  }
+}
 
 async function startPolling(): Promise<void> {
   await schedulePolling();
@@ -38,4 +52,17 @@ async function addSignedInGmailAccounts(): Promise<void> {
     : [createGmailSource(0)];
   const settings = await settingsItem.getValue();
   await settingsItem.setValue({ ...settings, sources: [...settings.sources, ...sources] });
+}
+
+/**
+ * A signed-out Gmail feed answers 401 with a Basic-auth challenge, which would make Chrome ask
+ * for a password every check. Cancel the challenge for this extension's own requests only.
+ */
+function cancelGmailPasswordPrompts(): void {
+  const ownOrigin = new URL(browser.runtime.getURL('/')).origin;
+  browser.webRequest.onAuthRequired.addListener(
+    (details) => ((details as { initiator?: string }).initiator === ownOrigin ? { cancel: true } : {}),
+    { urls: ['https://mail.google.com/*'] },
+    ['blocking'],
+  );
 }

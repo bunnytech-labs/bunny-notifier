@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { forgetExpiredHandled, handledItemsItem, withoutHandled } from '../actions/handled.storage';
 import { alertNewItems } from '../alerts/alerts.service';
 import { updateBadge } from '../badge/badge.service';
 import { settingsItem, sourceStatesItem } from '../sources/sources.storage';
@@ -41,9 +42,16 @@ export async function schedulePolling(): Promise<void> {
 
 async function runPoll(): Promise<void> {
   try {
-    const [{ sources }, previousStates] = await Promise.all([settingsItem.getValue(), sourceStatesItem.getValue()]);
+    await forgetExpiredHandled();
+    const [{ sources }, previousStates, handled] = await Promise.all([
+      settingsItem.getValue(),
+      sourceStatesItem.getValue(),
+      handledItemsItem.getValue(),
+    ]);
     const enabled = sources.filter((source) => source.enabled);
-    const results = await Promise.all(enabled.map((source) => pollSource(source, previousStates[source.id])));
+    const results = await Promise.all(
+      enabled.map((source) => pollSource(source, previousStates[source.id], handled[source.id])),
+    );
 
     await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
     await updateBadge(results.map(({ state }) => state));
@@ -53,9 +61,9 @@ async function runPoll(): Promise<void> {
   }
 }
 
-async function pollSource(source: Source, previous?: SourceState): Promise<PollResult> {
+async function pollSource(source: Source, previous?: SourceState, handled?: Record<string, number>): Promise<PollResult> {
   try {
-    const result = await fetchSource(source);
+    const result = withoutHandled(await fetchSource(source), handled);
     return {
       source,
       newItems: findNewItems(result.items, previous?.baseline),

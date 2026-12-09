@@ -1,6 +1,6 @@
-import { Bell, Mail, ScanSearch, Siren } from 'lucide-react';
+import { Plus, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Field, Select } from '@/components/ui';
+import { Button, Select, SettingRow } from '@/components/ui';
 import { detectGmailAccounts } from '@/features/gmail';
 import { SourceCard, useSettingsDraft } from '@/features/settings';
 import {
@@ -43,22 +43,20 @@ export default function App() {
   };
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 pt-10 pb-28">
-      <header className="flex items-center gap-3">
-        <span className="inline-flex size-9 items-center justify-center rounded-lg bg-blue-600">
-          <Bell className="size-5 text-white" />
-        </span>
+    <div className="mx-auto flex max-w-[720px] flex-col gap-10 px-8 pt-14 pb-32">
+      <header className="flex items-center gap-3.5">
+        <img src="/icons/icon.svg" alt="" className="size-10" />
         <div>
-          <h1 className="text-lg font-semibold">Bunny Notifier</h1>
-          <p className="text-sm text-white/50">Unread Gmail and open PagerDuty incidents in your toolbar.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-fg">Bunny Notifier</h1>
+          <p className="text-[13px] text-fg-muted">Unread Gmail and open PagerDuty incidents in your toolbar.</p>
         </div>
       </header>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-white/70">Checking</h2>
-        <div className="max-w-xs">
-          <Field label="Check for new items">
+      <Section title="General">
+        <div className="rounded-lg border border-line bg-panel">
+          <SettingRow label="Check for new items" hint="The list also refreshes whenever you open it.">
             <Select
+              aria-label="Check for new items"
               value={draft.pollMinutes}
               onChange={(event) => updateSettings((settings) => ({ ...settings, pollMinutes: Number(event.target.value) }))}
             >
@@ -68,27 +66,29 @@ export default function App() {
                 </option>
               ))}
             </Select>
-          </Field>
+          </SettingRow>
         </div>
-      </section>
+      </Section>
 
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-sm font-semibold text-white/70">Accounts</h2>
-          <Button onClick={() => void findGmailAccounts()}>
-            <ScanSearch className="size-4" /> Find Gmail accounts
-          </Button>
-          <Button onClick={() => addSources([createGmailSource(nextAccountIndex(draft))])}>
-            <Mail className="size-4" /> Add Gmail
-          </Button>
-          <Button onClick={() => addSources([createPagerDutySource()])}>
-            <Siren className="size-4" /> Add PagerDuty
-          </Button>
-        </div>
-        {detectStatus && <p className="text-sm text-white/50">{detectStatus}</p>}
-
+      <Section
+        title="Accounts"
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => void findGmailAccounts()}>
+              <ScanSearch /> Find Gmail accounts
+            </Button>
+            <Button onClick={() => addSources([createGmailSource(nextAccountIndex(draft))])}>
+              <Plus /> Add Gmail
+            </Button>
+            <Button onClick={() => addSources([createPagerDutySource()])}>
+              <Plus /> Add PagerDuty
+            </Button>
+          </>
+        }
+      >
+        {detectStatus && <p className="text-[13px] text-fg-muted">{detectStatus}</p>}
         {draft.sources.length === 0 && (
-          <p className="rounded-xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-white/45">
+          <p className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center text-[13px] text-fg-subtle">
             No accounts yet. Sign in to Gmail in this browser, then choose Find Gmail accounts.
           </p>
         )}
@@ -101,22 +101,34 @@ export default function App() {
             onRemove={() => removeSource(source.id)}
           />
         ))}
-      </section>
+      </Section>
 
-      <SaveBar dirty={dirty} onSave={() => void save()} onDiscard={discard} />
+      {dirty && <SaveBar onSave={() => void save()} onDiscard={discard} />}
     </div>
   );
 }
 
-function SaveBar({ dirty, onSave, onDiscard }: { dirty: boolean; onSave: () => void; onDiscard: () => void }) {
+function Section({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 border-t border-white/10 bg-[#191919]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-3xl items-center gap-2 px-6 py-3">
-        <span className="mr-auto text-sm text-white/50">{dirty ? 'You have unsaved changes.' : 'All changes saved.'}</span>
-        <Button variant="ghost" onClick={onDiscard} disabled={!dirty}>
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <h2 className="mr-auto text-[13px] font-medium text-fg-muted">{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function SaveBar({ onSave, onDiscard }: { onSave: () => void; onDiscard: () => void }) {
+  return (
+    <div className="fixed inset-x-0 bottom-6 flex justify-center">
+      <div className="flex items-center gap-3 rounded-lg border border-line-strong bg-raised py-1.5 pr-1.5 pl-4 shadow-2xl shadow-black/60">
+        <span className="text-[13px] text-fg-muted">Unsaved changes</span>
+        <Button variant="ghost" onClick={onDiscard}>
           Discard
         </Button>
-        <Button variant="primary" onClick={onSave} disabled={!dirty}>
+        <Button variant="primary" onClick={onSave}>
           Save
         </Button>
       </div>

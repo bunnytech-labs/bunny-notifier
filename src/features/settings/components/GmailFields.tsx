@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Field, Select, TextInput } from '@/components/ui';
+import { Select, SettingRow, TextInput } from '@/components/ui';
 import { GMAIL_LABEL_PRESETS } from '@/features/gmail';
-import type { GmailSource } from '@/features/sources';
+import { quickActionOf, type GmailQuickAction, type GmailSource } from '@/features/sources';
 
 const CUSTOM_LABEL = 'custom';
 const isPreset = (label: string) => GMAIL_LABEL_PRESETS.some((preset) => preset.value === label);
@@ -15,19 +15,24 @@ export function GmailFields({ source, onChange }: { source: GmailSource; onChang
   };
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Account number" hint={`The N in mail.google.com/mail/u/N; 0 is the first account you signed in with.`}>
+    <>
+      <SettingRow label="Account number" hint="The N in mail.google.com/mail/u/N; 0 is your first signed-in account.">
         <TextInput
           type="number"
           min={0}
           max={9}
+          aria-label="Account number"
+          className="w-16 text-right tabular-nums"
           value={source.accountIndex}
           onChange={(event) => onChange({ ...source, accountIndex: clampIndex(event.target.valueAsNumber) })}
         />
-      </Field>
-
-      <Field label="Unread in">
-        <Select value={customLabel ? CUSTOM_LABEL : source.label} onChange={(event) => chooseFolder(event.target.value)}>
+      </SettingRow>
+      <SettingRow label="Unread in" hint="Which unread mail to count.">
+        <Select
+          aria-label="Unread in"
+          value={customLabel ? CUSTOM_LABEL : source.label}
+          onChange={(event) => chooseFolder(event.target.value)}
+        >
           {GMAIL_LABEL_PRESETS.map((preset) => (
             <option key={preset.value} value={preset.value}>
               {preset.label}
@@ -35,18 +40,29 @@ export function GmailFields({ source, onChange }: { source: GmailSource; onChang
           ))}
           <option value={CUSTOM_LABEL}>A label…</option>
         </Select>
-      </Field>
-
+      </SettingRow>
+      <SettingRow label="Email button" hint="The button shown on each email in the list.">
+        <Select
+          aria-label="Email button"
+          value={quickActionOf(source)}
+          onChange={(event) => onChange({ ...source, quickAction: event.target.value as GmailQuickAction })}
+        >
+          <option value="archive">Archive</option>
+          <option value="markRead">Mark as read</option>
+        </Select>
+      </SettingRow>
       {customLabel && (
-        <Field label="Label name" hint="As it appears in Gmail, for example work or receipts.">
+        <SettingRow label="Label name" hint="As it appears in Gmail, for example work.">
           <TextInput
+            aria-label="Label name"
+            className="w-44"
             value={source.label}
             placeholder="work"
             onChange={(event) => onChange({ ...source, label: event.target.value.trim() })}
           />
-        </Field>
+        </SettingRow>
       )}
-    </div>
+    </>
   );
 }
 

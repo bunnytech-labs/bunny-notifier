@@ -1,0 +1,46 @@
+import { storage } from '#imports';
+import type { FetchResult } from '../sources/sources.types';
+
+/** Gmail's feed can keep listing archived or read mail for a while, so handled items stay hidden this long. */
+const HIDE_FOR_MS = 15 * 60_000;
+
+/** Source id → item id → when it was archived or marked read. */
+export const handledItemsItem = storage.defineItem<Record<string, Record<string, number>>>('local:handledItems', {
+  fallback: {},
+});
+
+export async function rememberHandled(sourceId: string, itemIds: string[], now = Date.now()): Promise<void> {
+  const handled = await handledItemsItem.getValue();
+  const forSource = { ...handled[sourceId] };
+  for (const id of itemIds) forSource[id] = now;
+  await handledItemsItem.setValue({ ...handled, [sourceId]: forSource });
+}
+
+/** Drops recently handled items from a fetch result, and from its count. */
+export function withoutHandled(
+  result: FetchResult,
+  handled: Record<string, number> = {},
+  now = Date.now(),
+): FetchResult {
+  const hidden = result.items.filter((item) => now - (handled[item.id] ?? -Infinity) < HIDE_FOR_MS);
+  if (hidden.length === 0) return result;
+  const hiddenIds = new Set(hidden.map((item) => item.id));
+  return {
+    ...result,
+    items: result.items.filter((item) => !hiddenIds.has(item.id)),
+    count: Math.max(0, result.count - hidden.length),
+  };
+}
+
+export async function forgetExpiredHandled(now = Date.now()): Promise<void> {
+  const handled = await handledItemsItem.getValue();
+  const kept = Object.fromEntries(
+    Object.entries(handled)
+      .map(([sourceId, items]) => [
+        sourceId,
+        Object.fromEntries(Object.entries(items).filter(([, at]) => now - at < HIDE_FOR_MS)),
+      ] as const)
+      .filter(([, items]) => Object.keys(items).length > 0),
+  );
+  await handledItemsItem.setValue(kept);
+}

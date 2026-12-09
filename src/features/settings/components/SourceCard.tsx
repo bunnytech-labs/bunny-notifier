@@ -1,6 +1,6 @@
 import { CheckCircle2, LoaderCircle, Trash2, XCircle } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Button, IconButton, TextInput, Toggle } from '@/components/ui';
+import { useState } from 'react';
+import { Button, IconButton, SettingRow, Switch, TextInput } from '@/components/ui';
 import { SourceIcon } from '@/components/SourceIcon';
 import { fetchSource } from '@/features/polling/fetch-source';
 import { defaultSourceName, type Source, type SourceState } from '@/features/sources';
@@ -36,62 +36,51 @@ export function SourceCard({
   };
 
   return (
-    <article className="rounded-xl border border-white/10 bg-white/[0.03]">
-      <header className="flex items-center gap-3 border-b border-white/8 px-4 py-3">
+    <article className="overflow-hidden rounded-lg border border-line bg-panel">
+      <header className="flex items-center gap-2.5 border-b border-line px-3 py-2">
         <SourceIcon kind={source.kind} />
         <TextInput
           aria-label="Name"
-          className="max-w-xs border-transparent bg-transparent font-medium hover:border-white/10"
+          className="h-7 flex-1 border-transparent bg-transparent px-1.5 font-medium hover:border-line-strong"
           value={source.name}
           placeholder={state?.accountLabel || defaultSourceName(source)}
           onChange={(event) => onChange({ ...source, name: event.target.value })}
         />
-        <div className="ml-auto flex items-center gap-2">
-          <Toggle label="On" checked={source.enabled} onChange={(enabled) => onChange({ ...source, enabled })} />
-          <IconButton label="Remove" onClick={onRemove} className="hover:text-red-300">
-            <Trash2 className="size-4" />
-          </IconButton>
-        </div>
+        <Switch label="Enabled" checked={source.enabled} onChange={(enabled) => onChange({ ...source, enabled })} />
+        <IconButton label="Remove" onClick={onRemove} className="hover:text-danger">
+          <Trash2 strokeWidth={1.75} />
+        </IconButton>
       </header>
 
-      <div className="flex flex-col gap-5 px-4 py-4">
+      <div className="divide-y divide-line">
         {source.kind === 'gmail' ? (
           <GmailFields source={source} onChange={onChange} />
         ) : (
           <PagerDutyFields source={source} onChange={onChange} />
         )}
-
-        <div className="flex flex-wrap items-center gap-3">
+        <SettingRow label="Connection" hint={test && test.status !== 'running' ? <TestStatus result={test} /> : 'Check this account now.'}>
           <Button onClick={() => void testConnection()} disabled={test?.status === 'running'}>
-            Test connection
+            {test?.status === 'running' && <LoaderCircle className="animate-spin" />} Test connection
           </Button>
-          {test && <TestStatus result={test} />}
-        </div>
+        </SettingRow>
+      </div>
 
-        <Subsection title="Alerts for new items">
-          <AlertsEditor alerts={source.alerts} onChange={(alerts) => onChange({ ...source, alerts })} />
-        </Subsection>
+      <h3 className="border-t border-line bg-white/[0.015] px-4 pt-3 pb-1.5 text-xs font-medium text-fg-subtle">
+        Alerts for new items
+      </h3>
+      <div className="divide-y divide-line bg-white/[0.015]">
+        <AlertsEditor alerts={source.alerts} onChange={(alerts) => onChange({ ...source, alerts })} />
       </div>
     </article>
   );
 }
 
-function TestStatus({ result }: { result: TestResult }) {
-  if (result.status === 'running') return <LoaderCircle className="size-4 animate-spin text-white/50" />;
+function TestStatus({ result }: { result: Exclude<TestResult, { status: 'running' }> }) {
   const ok = result.status === 'ok';
   const Icon = ok ? CheckCircle2 : XCircle;
   return (
-    <span className={`flex items-center gap-1.5 text-sm ${ok ? 'text-emerald-300' : 'text-red-300'}`}>
-      <Icon className="size-4" /> {result.text}
+    <span className={`inline-flex items-center gap-1 ${ok ? 'text-success' : 'text-danger'}`}>
+      <Icon className="size-3.5" /> {result.text}
     </span>
-  );
-}
-
-function Subsection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 border-t border-white/8 pt-4">
-      <h3 className="text-xs font-semibold tracking-wide text-white/45 uppercase">{title}</h3>
-      {children}
-    </section>
   );
 }

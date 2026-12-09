@@ -1,9 +1,8 @@
 import { browser } from 'wxt/browser';
-import { isSafeUrl } from '@/utils/safe-url';
+import { openTabNextToCurrent } from '@/utils/open-tab';
 
 export async function openPage(url: string | undefined): Promise<void> {
-  if (!isSafeUrl(url)) return;
-  await browser.tabs.create({ url });
+  await openTabNextToCurrent(url);
   window.close();
 }
 

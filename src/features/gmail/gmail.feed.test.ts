@@ -28,6 +28,7 @@ describe('parseGmailFeed', () => {
       url: 'https://mail.google.com/mail/u/1/#inbox/18c1',
       timestamp: '2026-12-09T09:00:00Z',
       urgent: false,
+      threadId: '18c1',
     });
     expect(feed.items[1]?.title).toBe('12345');
   });
