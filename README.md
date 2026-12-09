@@ -6,9 +6,13 @@
 Open this to install it, set it up, or work on it.</p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/mhlfahnenknbhkhmbenlioakhpkedkhg"><img src="docs/images/add-to-chrome.png" width="276" alt="Add to Chrome: free on the Chrome Web Store"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/bunnytech-labs/bunny-notifier/releases/latest/download/bunny-notifier-chrome.zip"><b>⬇️ Download for Chrome</b></a>
   · <a href="https://github.com/bunnytech-labs/bunny-notifier/releases">Releases</a>
-  · Chrome Web Store: soon
+  · 🕓 The store listing is in Google's review: until it's live, use Download
 </p>
 
 <img src="docs/images/screenshot-1-popup.png" alt="The Bunny Notifier popup open under its toolbar icon, listing mail from two Gmail accounts and PagerDuty incidents">
