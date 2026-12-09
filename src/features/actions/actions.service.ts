@@ -9,6 +9,7 @@ import { quickActionOf, type GmailSource } from '../sources/sources.types';
 import { handledItemsItem, rememberHandled } from './handled.storage';
 
 const MAX_MARK_ALL_ROUNDS = 10;
+const ACCOUNT_CHANGED = 'This Gmail account changed since the list was shown: open the list again and retry';
 
 /** Runs a row's action: archive or mark as read for an email, Done (resolve) for an incident. */
 export async function runQuickAction(sourceId: string, itemId: string): Promise<BackgroundResponse> {
@@ -37,13 +38,16 @@ export async function runQuickAction(sourceId: string, itemId: string): Promise<
 export async function markAllRead(sourceId: string): Promise<BackgroundResponse> {
   const source = await findGmailSource(sourceId);
   if (!source) return { ok: false, error: 'Only Gmail accounts can be marked as read' };
-  const shown = (await sourceStatesItem.getValue())[sourceId]?.items ?? [];
+  const state = (await sourceStatesItem.getValue())[sourceId];
+  const shown = state?.items ?? [];
   const newestShown = Math.max(...shown.map((item) => Date.parse(item.timestamp)).filter(Number.isFinite));
 
   return reportFailure(async () => {
     for (let round = 0; round < MAX_MARK_ALL_ROUNDS; round++) {
       const handled = (await handledItemsItem.getValue())[sourceId] ?? {};
       const feed = await fetchGmailFeed(source.accountIndex, source.label);
+      // Gmail numbers signed-in accounts by sign-in order, so another account may now sit at this index.
+      if (state?.accountLabel && feed.email !== state.accountLabel) throw new Error(ACCOUNT_CHANGED);
       const pending = feed.items.filter(
         (item) => item.threadId && !Object.hasOwn(handled, item.id) && Date.parse(item.timestamp) <= newestShown,
       );

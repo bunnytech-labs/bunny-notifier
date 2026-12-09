@@ -109,6 +109,17 @@ describe('markAllRead', () => {
     expect(runGmailAction.mock.calls).toEqual([[0, 'markRead', ['seenhex']]]);
     vi.unstubAllGlobals();
   });
+
+  it('refuses when another Google account now sits at the index the list showed', async () => {
+    const source = await setUp('archive');
+    await sourceStatesItem.setValue({ [source.id]: { items: [item('a')], count: 1, accountLabel: 'work@example.com' } });
+    const entries = [gmailEntryXml({ id: 'a', subject: 'a', issued: '2026-12-09T09:00:00Z', messageId: 'ahex' })];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(gmailFeedXml('personal@example.com', entries))));
+
+    expect(await markAllRead(source.id)).toMatchObject({ ok: false, error: expect.stringContaining('account changed') });
+    expect(runGmailAction).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('withoutHandled', () => {
