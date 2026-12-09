@@ -84,6 +84,19 @@ describe('pollAll', () => {
     expect(await fakeBrowser.action.getBadgeText({})).toBe('3');
   });
 
+  it('still rings and notifies when storage is full', async () => {
+    serve({ mail: [firstMail], incidents: [] });
+    await pollAll();
+    vi.spyOn(sourceStatesItem, 'setValue').mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+
+    serve({ mail: [firstMail], incidents: [incident()] });
+    await pollAll();
+
+    expect(startRingingOffscreen).toHaveBeenCalled();
+    expect(Object.keys(fakeBrowser.notifications.getAllCreateOptions())).toEqual([`${pagerDuty.id}:PINC1`]);
+    vi.restoreAllMocks();
+  });
+
   it('keeps the other sources working when one fails', async () => {
     vi.stubGlobal(
       'fetch',

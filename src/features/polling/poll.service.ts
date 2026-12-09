@@ -90,7 +90,9 @@ async function runPoll(): Promise<void> {
       }),
     );
     // Then drop what disabled or removed sources left behind.
-    await sourceStatesItem.setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])));
+    await sourceStatesItem
+      .setValue(Object.fromEntries(results.map(({ source, state }) => [source.id, state])))
+      .catch((error) => console.error('Storing the check failed', error));
     await updateBadge(results.map(({ state }) => state)).catch((error) => console.error('Badge failed', error));
     // With no PagerDuty source left to check, a ring from one just turned off still has to stop.
     if (!enabled.some((source) => source.kind === 'pagerduty')) await syncRinging();
@@ -103,15 +105,17 @@ async function runPoll(): Promise<void> {
 
 let publishing: Promise<void> = Promise.resolve();
 
-/** Stores one source's check, then updates the badge, the ring and its alerts; one source at a time. */
+/**
+ * Stores one source's check, then updates the badge, the ring and its alerts, one source at a time. Each step
+ * stands alone: a failed write (a full storage quota) never costs this or any other source its ring or alerts.
+ */
 function publish({ source, state, newItems }: PollResult, enabledIds: Set<string>): Promise<void> {
   publishing = publishing.then(async () => {
-    const states = { ...(await sourceStatesItem.getValue()), [source.id]: state };
-    await sourceStatesItem.setValue(states);
-    // The new items are now stored as seen, so nothing before their alerts may stop them.
+    const states = { ...(await sourceStatesItem.getValue().catch(() => ({}))), [source.id]: state };
+    await sourceStatesItem.setValue(states).catch((error) => console.error('Storing the check failed', error));
     const shown = Object.entries(states).filter(([id]) => enabledIds.has(id)).map(([, each]) => each);
     await updateBadge(shown).catch((error) => console.error('Badge failed', error));
-    if (source.kind === 'pagerduty') await syncRinging().catch((error) => console.error('Ringing failed', error));
+    if (source.kind === 'pagerduty') await syncRinging(states).catch((error) => console.error('Ringing failed', error));
     await alertNewItems(source, state, newItems).catch((error) => console.error('Alert failed', error));
   });
   return publishing;

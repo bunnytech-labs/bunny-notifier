@@ -42,6 +42,13 @@ describe('parseGmailFeed', () => {
     expect(empty).toEqual({ email: 'me@example.com', count: 0, items: [] });
   });
 
+  it("keeps a sender's subject and name to a length the list can show and storage can afford", () => {
+    const entry = gmailEntryXml({ id: 'a', subject: 'S'.repeat(5000), issued: '2026-12-09T09:00:00Z', from: { name: '&lt;'.repeat(30000), email: 'x@example.com' } });
+    const [item] = parseGmailFeed(gmailFeedXml('me@example.com', [entry]), 0).items;
+    expect(item!.title.length).toBe(1000);
+    expect(item!.author.length).toBe(200);
+  });
+
   it('rejects a page that is not a feed', () => {
     expect(() => parseGmailFeed('<html><body>Sign in</body></html>', 0)).toThrow('Gmail did not return a feed');
   });

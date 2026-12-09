@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { clip, MAX_TEXT } from '@/utils/clip';
 import { requestTimeout } from '@/utils/request';
 import type { FeedItem, FetchResult, GmailSource } from '../sources/sources.types';
 
@@ -103,10 +104,10 @@ function toFeedItem(entry: GmailEntry, accountIndex: number): FeedItem {
   const link = entry.link?.href ?? '';
   return {
     id: text(entry.id) || link,
-    title: text(entry.title) || '(no subject)',
-    author: text(entry.author?.name) || text(entry.author?.email) || 'Unknown sender',
-    authorEmail: text(entry.author?.email) || undefined,
-    snippet: text(entry.summary),
+    title: clip(text(entry.title) || '(no subject)', MAX_TEXT.title),
+    author: clip(text(entry.author?.name) || text(entry.author?.email) || 'Unknown sender', MAX_TEXT.name),
+    authorEmail: text(entry.author?.email).slice(0, MAX_TEXT.name) || undefined,
+    snippet: clip(text(entry.summary), MAX_TEXT.snippet),
     url: gmailThreadUrl(accountIndex, link),
     timestamp: text(entry.issued) || text(entry.modified),
     urgent: false,

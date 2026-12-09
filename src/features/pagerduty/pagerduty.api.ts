@@ -1,4 +1,5 @@
 import { requestTimeout } from '@/utils/request';
+import { clip, MAX_TEXT } from '@/utils/clip';
 import { isAllowedUrl } from '@/utils/safe-url';
 import type { FeedItem, FetchResult, PagerDutyRegion, PagerDutySource } from '../sources/sources.types';
 
@@ -56,8 +57,8 @@ export function incidentsUrl(source: PagerDutySource, status: IncidentStatus, us
 export function incidentToFeedItem(incident: PagerDutyIncident): FeedItem {
   return {
     id: incident.id,
-    title: incident.title,
-    author: incident.service?.summary || 'PagerDuty',
+    title: clip(incident.title, MAX_TEXT.title),
+    author: clip(incident.service?.summary || 'PagerDuty', MAX_TEXT.name),
     snippet: `#${incident.incident_number} · ${incident.urgency} urgency`,
     url: incident.html_url,
     timestamp: incident.created_at,
