@@ -80,8 +80,8 @@ await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/s\//, (route) =
 await context.addCookies([0, 1].map((index) => ({
   name: 'GMAIL_AT', value: `at-${index}`, domain: 'mail.google.com', path: `/mail/u/${index}/`, secure: true,
 })));
-// Gmail's print view of one email, read when a PagerDuty reminder's preview doesn't name every incident.
-const reminderBodies = { r2hex: [2170, 2171] };
+// Gmail's print view of one email: each PagerDuty reminder is read whole before it can be quieted.
+const reminderBodies = { r1hex: [2160], r2hex: [2170, 2171] };
 const printViewReads = [];
 await context.route(/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/\?ui=2&view=pt/, (route) => {
   const thread = new URL(route.request().url()).searchParams.get('msg');
@@ -97,7 +97,8 @@ await context.route('https://api.pagerduty.com/incidents**', (route) => {
   const lookup = /\/incidents\/(\d+)$/.exec(new URL(request.url()).pathname);
   if (lookup && request.method() === 'GET') {
     const status = statusByNumber[lookup[1]];
-    return status ? route.fulfill({ json: { incident: { id: 'Q2160', incident_number: Number(lookup[1]), status } } }) : route.fulfill({ status: 404, json: {} });
+    const found = { id: `Q${lookup[1]}`, incident_number: Number(lookup[1]), status, title: 'Checkout errors', html_url: `https://acme.pagerduty.com/incidents/Q${lookup[1]}` };
+    return status ? route.fulfill({ json: { incident: found } }) : route.fulfill({ status: 404, json: {} });
   }
   if (request.method() === 'PUT') {
     resolved.push({ path: new URL(request.url()).pathname, from: request.headers()['from'], status: request.postDataJSON().incident.status });
@@ -215,7 +216,7 @@ const markedRead = gmailActions.flatMap((request) => request.operations.filter((
 check("PagerDuty's reminders for resolved incidents stay quiet and are marked read",
   !Object.keys(notifications).some((id) => id.endsWith(':r1') || id.endsWith(':r2'))
   && markedRead.includes('r1hex') && markedRead.includes('r2hex'), JSON.stringify(markedRead));
-check('the whole email is read only when its preview misses incidents', JSON.stringify(printViewReads) === '["r2hex"]',
+check('each reminder is read whole, once', JSON.stringify([...printViewReads].sort()) === '["r1hex","r2hex"]',
   JSON.stringify(printViewReads));
 gmailActions.length = 0;
 await waitFor('ringing', isRinging).catch(() => {});
