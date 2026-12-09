@@ -31,7 +31,9 @@ Open this when publishing the extension to the store for the first time, or when
 🔔 A desktop notification and a sound per account, even your own sound
 🔒 Private: talks only to Gmail and PagerDuty, no tracking
 
-Open source: https://github.com/bunnytech-labs/bunny-notifier
+Open source (MIT): https://github.com/bunnytech-labs/bunny-notifier
+
+⚠️ Provided as is, without warranty: keep PagerDuty's own notifications on, and don't rely on this extension alone for on-call. Not affiliated with Google or PagerDuty.
 
 **Category:** Productivity › Communication
 **Language:** English

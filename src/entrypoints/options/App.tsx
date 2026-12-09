@@ -104,6 +104,11 @@ export default function App() {
         ))}
       </Section>
 
+      <p className="text-xs text-fg-muted">
+        Provided as is, without warranty. Keep PagerDuty's own notifications on: don't rely on Bunny Notifier alone for
+        on-call. Not affiliated with Google or PagerDuty.
+      </p>
+
       {dirty && <SaveBar onSave={() => void save()} onDiscard={discard} />}
     </div>
   );

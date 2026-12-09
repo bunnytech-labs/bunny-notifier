@@ -52,6 +52,13 @@ Open this to install it, set it up, or work on it.</p>
 - Archive and mark as read use Gmail's own web endpoint. If Gmail asks you to confirm, open Gmail once and try again.
 - Only new items alert you; old unread mail stays quiet.
 
+## ⚠️ Disclaimer
+
+Bunny Notifier is provided **as is, without warranty of any kind**, under the [MIT License](LICENSE). Its authors are **not responsible** for any loss or damage from using it, including alerts that are missed, late or wrong, mail it marks read or archives, or incidents it resolves.
+
+- 🚨 **Don't rely on it alone for on-call.** It is a convenience on top of PagerDuty, not a replacement: keep PagerDuty's own push, SMS and phone notifications on.
+- 🏷️ **Not affiliated** with, endorsed or sponsored by Google or PagerDuty. Gmail and Google are trademarks of Google LLC; PagerDuty is a trademark of PagerDuty, Inc.
+
 ## 🛠️ Develop
 
 ```sh
@@ -62,3 +69,7 @@ pnpm assets    # refresh screenshots and store images
 ```
 
 Built with [WXT](https://wxt.dev), React, Tailwind and Lucide. To release: bump the version, run `pnpm check && pnpm zip`, then `gh release create vX.Y.Z .output/bunny-notifier-chrome.zip -F notes.md`. For the Chrome Web Store, follow [store/listing.md](store/listing.md).
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 BunnyTech
