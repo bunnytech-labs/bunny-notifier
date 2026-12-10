@@ -6,7 +6,10 @@
 Open this to install it, set it up, or work on it.</p>
 
 <p align="center">
-  <a href="https://chromewebstore.google.com/detail/mhlfahnenknbhkhmbenlioakhpkedkhg"><img src="docs/images/chrome-web-store-badge.png" width="248" alt="Available in the Chrome Web Store"></a>
+  <a href="https://chromewebstore.google.com/detail/mhlfahnenknbhkhmbenlioakhpkedkhg"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/add-to-chrome-dark.png">
+    <img src="docs/images/add-to-chrome-light.png" width="276" alt="Add to Chrome: free on the Chrome Web Store">
+  </picture></a>
 </p>
 
 <p align="center">

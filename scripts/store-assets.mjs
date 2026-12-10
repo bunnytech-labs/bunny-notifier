@@ -175,7 +175,32 @@ const socialPreview = `<style>${css}
   <img class="popup" src="${png('docs/images/popup.png')}" style="top:64px;right:96px;width:420px">
   <div class="fade"></div>`;
 
+const githubThemes = {
+  light: { surface: '#ffffff', edge: '#d1d9e0', ink: '#1f2328', muted: '#59636e', shadow: 'rgb(31 35 40 / .06)' },
+  dark: { surface: '#212830', edge: '#3d444d', ink: '#f0f6fc', muted: '#9198a1', shadow: 'rgb(1 4 9 / .5)' },
+};
+
+/** The README's install button, one per GitHub theme: the icon wears the toolbar's blue count badge. */
+const installButton = (theme) => {
+  const t = githubThemes[theme];
+  return `<style>${css}
+  body { height: 100vh; display: grid; place-items: center; background: transparent; }
+  .install { display: flex; align-items: center; gap: 13px; height: 60px; padding: 0 22px 0 12px; white-space: nowrap;
+    border-radius: 14px; background: ${t.surface}; border: 1px solid ${t.edge}; box-shadow: 0 1px 2px ${t.shadow}; }
+  .mark { position: relative; width: 38px; height: 38px; }
+  .mark img { width: 100%; height: 100%; }
+  .count { position: absolute; right: -6px; bottom: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 11px; font-weight: 650; color: #fff; background: #2563eb;
+    box-shadow: 0 0 0 2px ${t.surface}; }
+  .install b { display: block; font-size: 18px; font-weight: 620; letter-spacing: -0.014em; line-height: 1.2; color: ${t.ink}; }
+  .install small { display: block; font-size: 12.5px; font-weight: 450; line-height: 1.3; color: ${t.muted}; }
+</style>
+<div class="install"><span class="mark"><img src="${icon}" alt=""><span class="count">3</span></span>
+<span><b>Add to Chrome</b><small>Free on the Chrome Web Store</small></span></div>`;
+};
+
 const store = { width: 1280, height: 800 };
+const button = { width: 276, height: 68 };
 const images = [
   { file: 'store/screenshot-1-popup.png', size: store, html: popupShot },
   { file: 'store/screenshot-2-notifications.png', size: store, html: notificationsShot },
@@ -185,14 +210,16 @@ const images = [
   { file: 'docs/images/screenshot-2-notifications.png', size: store, html: notificationsShot, scale: 2 },
   { file: 'docs/images/screenshot-3-settings.png', size: store, html: settingsShot, scale: 2 },
   { file: 'docs/images/social-preview.png', size: { width: 1280, height: 640 }, html: socialPreview },
+  { file: 'docs/images/add-to-chrome-light.png', size: button, html: installButton('light'), scale: 3, transparent: true },
+  { file: 'docs/images/add-to-chrome-dark.png', size: button, html: installButton('dark'), scale: 3, transparent: true },
 ];
 
 const chrome = await chromium.launch();
-for (const { file, size, html, scale = 1 } of images) {
+for (const { file, size, html, scale = 1, transparent = false } of images) {
   const page = await chrome.newPage({ viewport: size, deviceScaleFactor: scale });
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: path.join(root, file) });
+  await page.screenshot({ path: path.join(root, file), omitBackground: transparent });
   await page.close();
   console.log(file);
 }
