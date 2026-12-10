@@ -175,18 +175,6 @@ const socialPreview = `<style>${css}
   <img class="popup" src="${png('docs/images/popup.png')}" style="top:64px;right:96px;width:420px">
   <div class="fade"></div>`;
 
-/** The README's install button: the bunny, "Add to Chrome", and where it comes from; readable on light and dark GitHub. */
-const installButton = `<style>${css}
-  body { height: auto; background: transparent; }
-  .install { display: inline-flex; white-space: nowrap; align-items: center; gap: 14px; height: 64px; padding: 0 26px 0 14px; border-radius: 16px;
-    background: linear-gradient(#1b1c1f, #101113); border: 1px solid rgb(255 255 255 / .14);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / .08); }
-  .install img { width: 38px; height: 38px; }
-  .install b { display: block; font-size: 19px; font-weight: 600; letter-spacing: -0.012em; line-height: 1.15; }
-  .install small { display: block; font-size: 12.5px; color: #9ca0a8; letter-spacing: 0; }
-</style>
-<div class="install"><img src="${icon}" alt=""><div><b>Add to Chrome</b><small>Free on the Chrome Web Store</small></div></div>`;
-
 const store = { width: 1280, height: 800 };
 const images = [
   { file: 'store/screenshot-1-popup.png', size: store, html: popupShot },
@@ -197,15 +185,14 @@ const images = [
   { file: 'docs/images/screenshot-2-notifications.png', size: store, html: notificationsShot, scale: 2 },
   { file: 'docs/images/screenshot-3-settings.png', size: store, html: settingsShot, scale: 2 },
   { file: 'docs/images/social-preview.png', size: { width: 1280, height: 640 }, html: socialPreview },
-  { file: 'docs/images/add-to-chrome.png', size: { width: 276, height: 64 }, html: installButton, scale: 3, transparent: true },
 ];
 
 const chrome = await chromium.launch();
-for (const { file, size, html, scale = 1, transparent = false } of images) {
+for (const { file, size, html, scale = 1 } of images) {
   const page = await chrome.newPage({ viewport: size, deviceScaleFactor: scale });
   await page.setContent(html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: path.join(root, file), omitBackground: transparent });
+  await page.screenshot({ path: path.join(root, file) });
   await page.close();
   console.log(file);
 }
